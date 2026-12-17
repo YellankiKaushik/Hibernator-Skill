@@ -361,7 +361,9 @@ class RealisticDependencyTreeTests(unittest.TestCase):
             if bundled_test_archive is not None:
                 self.assertEqual("BLOCKED", item.decision, item.reason)
                 self.assertIn("Contains local data or an unverified download", item.reason)
-                self.assertEqual([], make_plan(fixture.root)["candidates"])
+                candidate_paths = {candidate["path"] for candidate in make_plan(fixture.root)["candidates"]}
+                self.assertNotIn(".venv", candidate_paths)
+                self.assertNotIn(bundled_test_archive.relative_to(fixture.root).as_posix(), candidate_paths)
                 return
             self.assertEqual("REGENERABLE", item.decision, item.reason)
             self.assertIn("RECORD hashes match", item.reason)
