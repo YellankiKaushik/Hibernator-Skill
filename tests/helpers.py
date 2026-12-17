@@ -5,11 +5,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from tests.cleaner_fixture import _register_test_owned_root, _unregister_test_owned_root
+from tests.fixture_deletion import _register_test_owned_root, _unregister_test_owned_root
 
 
 def temporary_directory(*, prefix: str) -> tempfile.TemporaryDirectory:
-    """Create a fixture under the canonical OS temp directory."""
+    """Keep synthetic Git projects below the canonical OS temporary directory."""
     temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
     return tempfile.TemporaryDirectory(prefix=prefix, dir=temp_root)
 
@@ -51,8 +51,8 @@ class GitFixture:
 
 def node_fixture() -> GitFixture:
     fixture = GitFixture()
-    fixture.write("package.json", '{"name":"fixture","scripts":{"test":"node test.js"}}\n')
-    fixture.write("package-lock.json", '{"name":"fixture","lockfileVersion":3,"packages":{}}\n')
+    fixture.write("package.json", '{"name":"fixture","dependencies":{"pkg":"1.0.0"},"scripts":{"test":"node test.js"}}\n')
+    fixture.write("package-lock.json", '{"name":"fixture","lockfileVersion":3,"packages":{"":{"name":"fixture","dependencies":{"pkg":"1.0.0"}},"node_modules/pkg":{"version":"1.0.0"}}}\n')
     fixture.write("src/app.js", "export const app = true;\n")
     fixture.commit("package.json", "package-lock.json", "src/app.js")
     fixture.write("node_modules/pkg/index.js", "// synthetic dependency\n")
@@ -63,12 +63,6 @@ def node_fixture() -> GitFixture:
 def make_junction(link: Path, target: Path) -> bool:
     if os.name != "nt":
         return False
-    env = {
-        **os.environ,
-        "HIBERNATOR_TEST_JUNCTION_LINK": str(link),
-        "HIBERNATOR_TEST_JUNCTION_TARGET": str(target),
-    }
-    # cmd.exe needs native quoting; subprocess list quoting escapes embedded quotes.
-    command = 'cmd.exe /d /v:off /c mklink /J "%HIBERNATOR_TEST_JUNCTION_LINK%" "%HIBERNATOR_TEST_JUNCTION_TARGET%"'
-    result = subprocess.run(command, env=env, capture_output=True, text=True)
+    command = f'mklink /J "{link}" "{target}"'
+    result = subprocess.run(["cmd.exe", "/c", command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     return result.returncode == 0

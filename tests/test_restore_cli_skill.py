@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import patch
 import hibernator.restore as restore_module
 import hibernator.util as util
 from hibernator.cli import main
-from tests.cleaner_fixture import apply_test_fixture
+from tests.fixture_deletion import apply_test_fixture
 from hibernator.plans import load_plan, make_plan
 from hibernator.restore import restore_preview
 from hibernator.reports import write_scan_report
@@ -166,15 +167,17 @@ class RestoreAndCliTests(unittest.TestCase):
 
     def test_scan_json_is_valid_and_clean(self):
         out = io.StringIO()
-        with redirect_stdout(out):
+        progress = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(progress):
             code = main(["scan", "--project", str(self.fixture.root), "--format", "json"])
         self.assertEqual(0, code)
         payload = json.loads(out.getvalue())
         self.assertEqual(".", payload["root"])
         self.assertTrue(payload["root_redacted"])
         self.assertNotIn("synthetic-secret", out.getvalue())
+        self.assertIn("Measuring project contents", progress.getvalue())
         out = io.StringIO()
-        with redirect_stdout(out):
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
             code = main(["scan", "--project", str(self.fixture.root), "--show-paths", "--format", "json"])
         self.assertEqual(0, code)
         self.assertEqual(str(self.fixture.root.resolve()), json.loads(out.getvalue())["root"])
@@ -226,7 +229,8 @@ class RestoreAndCliTests(unittest.TestCase):
             self.assertEqual("APPLY_UNSUPPORTED", result["status"])
             self.assertEqual(0, result["removed_logical_bytes"])
 
-    def test_apply_ignores_old_approval_without_deleting(self):
+    def test_interactive_apply_records_unsupported_without_deleting(self):
+        import tempfile
         from hibernator.plans import save_plan
 
         with temporary_directory(prefix="hibernator-cli-test-") as tmp:
@@ -234,7 +238,7 @@ class RestoreAndCliTests(unittest.TestCase):
             plan = make_plan(self.fixture.root)
             save_plan(plan, plan_path)
             out = io.StringIO()
-            with patch("hibernator.cli.report_directory", return_value=Path(tmp)), patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=AssertionError("old approval would be read")):
+            with patch("hibernator.cli.report_directory", return_value=Path(tmp)), patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value=f"DELETE {plan['digest']}"):
                 with redirect_stdout(out), redirect_stderr(io.StringIO()):
                     code = main(["apply", "--plan", str(plan_path), "--format", "json"])
             result = json.loads(out.getvalue())
@@ -243,14 +247,14 @@ class RestoreAndCliTests(unittest.TestCase):
             self.assertEqual(0, result["removed_logical_bytes"])
             self.assertTrue((self.fixture.root / "node_modules/pkg/index.js").exists())
 
-    def test_apply_ignores_interactive_decline_without_deleting(self):
+    def test_interactive_apply_decline_is_saved_without_deleting(self):
         from hibernator.plans import save_plan
 
         with temporary_directory(prefix="hibernator-cli-test-") as tmp:
             plan_path = Path(tmp) / "plan.json"
             save_plan(make_plan(self.fixture.root), plan_path)
             out = io.StringIO()
-            with patch("hibernator.cli.report_directory", return_value=Path(tmp)), patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=AssertionError("stdin would be read")):
+            with patch("hibernator.cli.report_directory", return_value=Path(tmp)), patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="no"):
                 with redirect_stdout(out), redirect_stderr(io.StringIO()):
                     code = main(["apply", "--plan", str(plan_path), "--format", "json"])
             result = json.loads(out.getvalue())
@@ -290,11 +294,9 @@ class RestoreAndCliTests(unittest.TestCase):
         match = re.match(r"\A---\nname: ([a-z0-9-]+)\ndescription: .+\n---\n", content, re.S)
         self.assertIsNotNone(match)
         self.assertEqual("hibernator", match.group(1))
-        self.assertEqual(1, content.count('python -m hibernator retire --project "<root>" --format json'))
-        self.assertIn("STOP after reporting", content)
-        self.assertIn("The owner alone", content)
-        self.assertIn("Only on a separate", content)
-        self.assertIn("never install", content)
+        self.assertIn("Do not infer approval from general intent or approve on their behalf.", content)
+        self.assertIn("The owner must type the prompt themselves.", content)
+        self.assertIn("The owner can inspect the run folder and manually delete it", content)
         self.assertNotIn("rm -rf", content)
         project_config = (REPO / "pyproject.toml").read_text(encoding="utf-8")
         self.assertRegex(project_config, r'(?s)\[tool\.setuptools\.data-files\].*?"\.agents/skills/hibernator"\s*=\s*\["\.agents/skills/hibernator/SKILL\.md"\]')

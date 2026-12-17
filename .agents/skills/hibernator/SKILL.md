@@ -1,15 +1,30 @@
 ---
 name: hibernator
-description: Prepare a fast read-only retirement report for one inactive local Git project so its owner can review reproducible artifacts and preserve source and important data.
+description: Inspect one local software project, explain verified regenerable artifacts, and prepare a reversible staging plan for owner-approved manual cleanup.
 ---
+
 # Hibernator
 
-Confirm one explicit local Git repository root. Use the root already provided by the owner. Run `doctor` only when setup is uncertain.
+Use the installed Hibernator CLI as the only source of filesystem classifications and candidate paths. AI reasoning may explain project context but never overrides a failed deterministic check. Do not read, quote, or send secret contents.
 
-Run `python -m hibernator retire --project "<root>" --format json` once in the authorized local terminal and wait for it to finish. Use the trusted Hibernator Python environment from a trusted working directory outside the target, and pass the target's exact absolute path. Report a version mismatch or missing access and give the owner the read-only invocation if needed. Never substitute a clone or cloud workspace, fall back to a chain of legacy commands, or automatically enable deep mode.
+## Workflow
 
-Summarize the observed and offered logical bytes, largest candidate paths, protection decisions, limitations, and the private local report locations. Keep raw private results and absolute paths out of chat unless the owner requests them. Use the CLI's classifications and report failures accurately. The report is advisory.
+1. Confirm the exact local project root with the owner. Do not choose a broader parent or a different project. Never use the Hibernator development checkout as the target. Scanning and planning are read-only with respect to the selected project.
+2. Use the installed CLI command if it resolves. Otherwise use the exact executable path configured by the owner (on Windows, a dedicated install commonly uses `%LOCALAPPDATA%\Programs\Hibernator\Scripts\hibernator.exe`). Do not fall back to an arbitrary checkout or an unrelated Python environment. Run `doctor --format json` and confirm the executable/package location, then run `scan --project "<root>" --format json` followed by `plan --project "<root>" --format json --output "<private-plan-path>"`. The staging plan path must be outside the project. `retire` creates a separate read-only retirement report and is not a staging plan.
+3. Read the structured plan. Explain each `KEEP`, `REGENERABLE`, `REVIEW`, and `BLOCKED` result using the CLI's reasons. Surface every warning, especially that lockfile metadata cannot prove installed dependency files were not locally modified. Unknown or uncertain content stays out of staging.
+4. If no candidate remains, stop. Otherwise show the exact root, complete candidate path list, estimated logical bytes, and full plan digest. Explain that staging moves files for review and reclaims zero disk space.
+5. Ask the owner whether they want this exact list staged. Do not infer approval from general intent or approve on their behalf. If the owner declines or changes any path, create a fresh plan; a subset must have its own new digest.
+6. After the owner approves the list, run `<installed-hibernator> stage --plan "<private-plan-path>"` only when the CLI can present its prompt in a direct, owner-operated interactive terminal. The owner must type the prompt themselves. They do so by entering `STAGE <full-plan-digest>`. Chat approval, an agent's tool permission, or AI reasoning is not a substitute. If the owner cannot type the phrase directly, stop and give them the exact command to run locally.
+7. Report the `HIBERNATOR_REVIEW/<run-id>` folder and private manifest path. Explain that original relative paths are preserved and `hibernator undo --report "<manifest-path>"` restores files if the original locations are still free. Mention that Git may show the folder as untracked or hide descendants under existing ignore rules; never edit `.gitignore` to expose it.
+8. The owner can inspect the run folder and manually delete it in their file manager if satisfied. Hibernator and the agent never delete it. Staging itself reclaims no bytes.
+9. `hibernator verify --report "<manifest-path>"` checks staged identities and content. If the owner manually deletes the staged folder, the private recovery record remains; `hibernator restore --project "<root>" --dry-run` gives dependency reconstruction guidance from preserved manifests and lockfiles. Do not run installers.
+10. Stop after reporting the result. Reinstalling dependencies cannot recreate unique local edits, secrets, databases, uploads, private downloads, or other data that has no preserved source.
 
-**STOP after reporting.** The owner alone decides and performs manual cleanup in their file manager. Never delete, move, trash, quarantine, overwrite, automate a file manager, run or generate deletion commands, invoke apply, enter approval phrases, or use another tool to perform those actions. A report or subsequent confirmation cannot authorize the agent to do so.
+## Invocation examples
 
-Only on a separate owner request, run `python -m hibernator verify --report "<private report file>" --format json` to observe the listed paths. Give recovery guidance when requested and never install dependencies, execute project code, or run recovery commands.
+- “Use Hibernator on this project.”
+- “Hibernate this codebase and show what could be staged for manual cleanup.”
+- “Analyze this project and estimate the logical bytes in verified candidates.”
+- “Undo the last Hibernator staging operation.”
+
+Do not invent deletion commands, invoke `apply`, edit project configuration, or stage any path absent from the owner's approved plan.

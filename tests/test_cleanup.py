@@ -6,11 +6,11 @@ from io import StringIO
 from unittest.mock import patch
 from unittest.mock import patch
 
-from tests.approval_fixture import confirm_exact_plan
+from hibernator.approval import confirm_exact_plan
 from hibernator.cleaner import apply_production
-from tests.cleaner_fixture import _unregister_test_owned_root, apply_test_fixture
 from hibernator.errors import ApplyRefused, InvalidPlan
 from hibernator.plans import make_plan
+from tests.fixture_deletion import _unregister_test_owned_root, apply_test_fixture
 from tests.helpers import node_fixture
 
 
@@ -25,6 +25,12 @@ class CleanupTests(unittest.TestCase):
     def test_production_apply_is_disabled_even_with_interactive_flag(self):
         with self.assertRaises(ApplyRefused):
             apply_production(make_plan(self.fixture.root), interactive=True)
+
+    def test_production_module_exposes_no_fixture_deletion_entrypoint(self):
+        import hibernator.cleaner as cleaner
+
+        self.assertFalse(hasattr(cleaner, "apply_test_fixture"))
+        self.assertFalse(hasattr(cleaner, "remove_test_fixture_candidate"))
 
     def test_noninteractive_apply_refuses(self):
         with self.assertRaises(ApplyRefused):
@@ -50,14 +56,12 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue((self.fixture.root / ".hibernator-test-owned").is_file())
 
     def test_excluded_candidate_is_never_removed(self):
-        self.fixture.write("requirements.txt", "example==1.0\n")
-        self.fixture.commit("requirements.txt")
-        self.fixture.write(".venv/pyvenv.cfg", "home = synthetic\n")
-        plan = make_plan(self.fixture.root, [".venv"])
+        plan = make_plan(self.fixture.root, ["node_modules"])
         report = apply_test_fixture(plan, self.fixture.root)
         self.assertEqual("COMPLETED", report["status"])
-        self.assertFalse((self.fixture.root / "node_modules").exists())
-        self.assertTrue((self.fixture.root / ".venv/pyvenv.cfg").is_file())
+        self.assertTrue((self.fixture.root / "node_modules").is_dir())
+        self.assertTrue((self.fixture.root / "node_modules/pkg/index.js").is_file())
+        self.assertTrue((self.fixture.root / "src/app.js").is_file())
 
     def test_synthetic_cleanup_rejects_unmarked_or_wrong_root(self):
         plan = make_plan(self.fixture.root)
@@ -97,7 +101,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_interrupted_fixture_cleanup_leaves_durable_partial_report(self):
         plan = make_plan(self.fixture.root)
-        with patch("tests.cleaner_fixture.shutil.rmtree", side_effect=KeyboardInterrupt):
+        with patch("tests.fixture_deletion.shutil.rmtree", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 apply_test_fixture(plan, self.fixture.root)
         reports = list(self.fixture.root.parent.glob("report-*.json"))
@@ -110,7 +114,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_removal_error_is_reported_unknown_not_complete_failure(self):
         plan = make_plan(self.fixture.root)
-        with patch("tests.cleaner_fixture.shutil.rmtree", side_effect=PermissionError("synthetic locked entry")):
+        with patch("tests.fixture_deletion.shutil.rmtree", side_effect=PermissionError("synthetic locked entry")):
             result = apply_test_fixture(plan, self.fixture.root)
         self.assertEqual("PARTIAL", result["status"])
         self.assertEqual("UNKNOWN", result["outcomes"][0]["status"])
@@ -120,7 +124,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_prejournal_failure_prevents_fixture_deletion(self):
         plan = make_plan(self.fixture.root)
-        with patch("tests.cleaner_fixture.save_report", side_effect=OSError("synthetic journal failure")):
+        with patch("tests.fixture_deletion.save_report", side_effect=OSError("synthetic journal failure")):
             with self.assertRaises(OSError):
                 apply_test_fixture(plan, self.fixture.root)
         self.assertTrue((self.fixture.root / "node_modules/pkg/index.js").exists())

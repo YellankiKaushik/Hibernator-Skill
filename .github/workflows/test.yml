@@ -72,5 +72,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - name: Run filesystem boundary and plan tests
-        run: python -m unittest -v tests.test_scan tests.test_plans tests.test_cleanup tests.test_retirement
+      - name: Run filesystem boundary, retirement, and staging tests
+        run: python -m unittest -v tests.test_scan tests.test_paths tests.test_plans tests.test_cleanup tests.test_retirement tests.test_staging tests.test_restore_cli_skill tests.test_secure_remove

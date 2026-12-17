@@ -1,57 +1,27 @@
 # Hibernator
 
-**See what takes up space in an inactive coding project, then review what could be recreated.**
+Hibernator helps you inspect inactive software projects, identify narrowly verified regenerable artifacts, and move only owner-approved candidates into a review folder. You inspect and decide what to delete yourself. **Hibernator never permanently deletes files.**
 
-Hibernator inspects one inactive local Git project and saves a private retirement report. It identifies evidence-backed candidates, estimates logical bytes, and explains what to preserve and how to recover dependencies.
+## Lifecycle
 
-**The owner alone performs manual cleanup in their file manager.** Every Hibernator project operation is read-only.
+`discover ��� understand ��� classify ��� plan ��� approve ��� stage ��� review ��� manual delete or undo ��� recovery guidance`
 
-[![Watch the Hibernator preview demo showing a synthetic Git project](docs/media/hibernator-preview-poster.jpg)](https://github.com/YellankiKaushik/Hibernator-Skill/raw/refs/heads/main/docs/media/hibernator-preview-demo.mp4)
+Scanning and planning are read-only with respect to the project. After you approve an exact saved plan, staging moves candidates to `PROJECT_ROOT/HIBERNATOR_REVIEW/<run-id>` and preserves their original relative paths. The private transaction manifest lives outside the project and review folder. You can restore with `undo` before manual deletion. Moving files on the same volume reclaims **zero** bytes.
 
-[Watch the earlier 22-second scan, plan and restore preview](https://github.com/YellankiKaushik/Hibernator-Skill/raw/refs/heads/main/docs/media/hibernator-preview-demo.mp4) · [Demo and audio credits](docs/media/README.md)
+## Decisions
 
-## Contents
+| Result | Meaning |
+|---|---|
+| `KEEP` | Protected content, such as tracked source, configuration, secrets, local data, or the reserved review folder. |
+| `REGENERABLE` | Narrow project evidence supports proposing this exact path for owner-approved staging. Review warnings for local changes. |
+| `REVIEW` | Evidence is incomplete or content is unknown. It is not staged. |
+| `BLOCKED` | A safety check failed, such as tracked content, links, hard links, nested Git, local data, or a filesystem boundary. |
 
-[Install](#installation) · [Quick start](#quick-start) · [Understand the results](#scan-classifications) · [Use an AI agent](#use-hibernator-with-your-ai-coding-agent) · [Safety](#privacy-and-security) · [Get help](#troubleshooting-and-uninstall)
+Git ignore status and familiar names never prove that a directory is disposable. See the [safety model](docs/SAFETY.md) and [technology support matrix](docs/DEPENDENCY_CLASSIFICATION.md).
 
-## Why Hibernator?
+## Requirements and installation
 
-Old projects accumulate Node dependencies, Python virtual environments, framework caches, bytecode, and build artifacts. Some of these can be recreated from the source and lockfiles. A generated-looking folder can also hold local changes, private data, or files that Git tracks. Folder names and ignore rules alone tell you little about what you can safely recreate.
-
-## How it works
-
-Run `retire` once. A shared inventory measures the working tree, protects tracked and uncertain content, and builds paired Markdown and private JSON reports outside the project. Review the exact paths and the recovery inputs in the Markdown. Any manual cleanup decision belongs to you.
-
-## Scan classifications
-
-| Decision | What it means | Synthetic example |
-| --- | --- | --- |
-| **KEEP** | Hibernator will preserve this content. | Git-tracked source in `src/` or a secret-like `.env.local` file. |
-| **REGENERABLE** | Project evidence supports reviewing the exact artifact for manual cleanup. | `node_modules/` with matching Node project metadata and a lockfile, after content checks. |
-| **REVIEW** | The evidence is incomplete or the content needs human judgment. | An unrecognized `local-notes.txt` file. |
-| **BLOCKED** | A protection or inspection check excluded the artifact. | A dependency folder containing a secret-like file or a link outside the project. |
-
-**REGENERABLE** marks an advisory candidate. The report can filter eligible candidates by exact path or size.
-
-## What Hibernator supports
-
-- **One working-tree inventory.** Review the largest non-overlapping candidates first. Fast mode uses metadata and bounded recovery evidence. Explicit `--deep` hashes eligible file contents.
-- **Private local reports.** Each run saves Markdown, a versioned JSON report, and a completion record. The report distinguishes observed, eligible and offered logical bytes.
-- **Recovery guidance.** Review the preserved inputs, suggested working directory, and original toolchain for each candidate.
-- **Standalone previews.** `scan`, `plan`, `report` and `restore --dry-run` remain available. The legacy plan still detects content changes using its schema-2 fingerprints.
-- **Optional follow-up.** Run `verify` separately to observe listed paths and Git index/HEAD metadata.
-
-See the [CLI reference](docs/CLI.md), [rule explanations](docs/DEPENDENCY_CLASSIFICATION.md) and [usage examples](docs/USAGE_EXAMPLES.md).
-
-## Requirements
-
-- **Python 3.10 or later** and **Git on your PATH**. CI covers Python 3.10–3.14 on Windows, Ubuntu, and macOS.
-- Source installation uses `setuptools>=77` as its build backend. The installer may download it if it is unavailable locally. The installed CLI has no third-party runtime dependencies.
-- A local terminal with read access to the chosen Git repository and a writable folder outside it for plans and reports.
-
-## Installation
-
-Clone Hibernator into a tools folder, separate from any project you want to inspect. Create an isolated Python environment so the installation stays with this checkout.
+Python 3.10+ and Git are required. The CLI uses only the Python standard library at runtime. Build/install uses `setuptools>=77`.
 
 ### Windows PowerShell
 
@@ -59,11 +29,22 @@ Clone Hibernator into a tools folder, separate from any project you want to insp
 git clone https://github.com/YellankiKaushik/Hibernator-Skill.git
 Set-Location Hibernator-Skill
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\hibernator.exe doctor
+& .\.venv\Scripts\python.exe -m pip install -e .
+& .\.venv\Scripts\python.exe -m hibernator doctor
 ```
 
-Use `python -m venv .venv` if your Windows installation provides `python` but lacks the `py` launcher. If the Hibernator executable is unavailable, run `.\.venv\Scripts\python.exe -m hibernator doctor`. This also works without enabling PowerShell activation scripts.
+For a persistent per-user Windows installation that works from arbitrary project directories without changing system settings, use a dedicated venv under your local programs folder. First confirm the target folder does not already exist; choose a new folder if it does:
+
+```powershell
+$installRoot = Join-Path $env:LOCALAPPDATA 'Programs\Hibernator'
+if (Test-Path -LiteralPath $installRoot) { throw 'Choose a new install folder; existing files were left untouched.' }
+py -3 -m venv $installRoot
+& (Join-Path $installRoot 'Scripts\python.exe') -m pip install .
+& (Join-Path $installRoot 'Scripts\hibernator.exe') --version
+& (Join-Path $installRoot 'Scripts\hibernator.exe') doctor
+```
+
+Use that full `hibernator.exe` path from any directory, or add its `Scripts` folder to your **user** PATH yourself. Hibernator does not modify PATH. See the [installation guide](docs/INSTALLATION.md) for Codex Skill setup, safe updates, and other host status. On Linux/macOS, use the same pattern with a venv under `~/.local/opt/hibernator` and invoke `bin/hibernator` by its full path.
 
 ### Linux and macOS
 
@@ -71,91 +52,126 @@ Use `python -m venv .venv` if your Windows installation provides `python` but la
 git clone https://github.com/YellankiKaushik/Hibernator-Skill.git
 cd Hibernator-Skill
 python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/hibernator doctor
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m hibernator doctor
 ```
 
-To upgrade an existing trusted Hibernator checkout, rerun its environment’s `python -m pip install .` command above, then check `hibernator --version`.
-
-Use `.venv/bin/python -m hibernator doctor` if the console command is unavailable. On Linux, install your distribution’s Python venv package if Python reports that it cannot create a virtual environment.
-
-In an activated environment, `hibernator` and `python -m hibernator` run the same CLI. You can also use the full installed command or module path above from the Hibernator checkout.
+Keep the Hibernator CLI available in the terminal used by your coding agent. The Agent Skill provides instructions only; it does not install or invoke the Python package by itself.
 
 ## Quick start
 
-Choose the exact root of one inactive local Git project. Replace the example path, keeping the quotes.
+Choose the exact Git repository root. Save the plan outside the project, inspect the complete paths and warnings, and approve only if each candidate is intended for staging.
 
 ```text
-hibernator retire --project "/work/inactive-demo"
-python -m hibernator retire --project "/work/inactive-demo" --format json
+hibernator doctor
+hibernator scan --project PATH --format json
+hibernator plan --project PATH --output PLAN.json --format json
+hibernator stage --plan PLAN.json
+hibernator status --project PATH
+hibernator verify --report TRANSACTION.json
+hibernator undo --report TRANSACTION.json
+hibernator restore --project PATH --dry-run
 ```
 
-Use either invocation. To choose a destination, pass `--output` with an existing private directory outside the project and its ancestors. `--show-paths` displays local absolute locations when needed. Read the Markdown, confirm important data and recovery inputs are retained, and stop. Logical bytes estimate file lengths. Hibernator reclaims zero bytes.
+`stage` requires an interactive terminal and the exact phrase `STAGE <full-plan-digest>`. It revalidates the root, Git state, classifications, candidate identities and fingerprints after approval. Stale plans are refused.
 
-The [hands-on guide](docs/USER_TESTING.md) provides a disposable fixture and a separate owner read-only acceptance procedure. The video above shows the earlier preview workflow.
+The run is visible at `PROJECT_ROOT/HIBERNATOR_REVIEW/<run-id>`. Existing unowned `HIBERNATOR_REVIEW` folders are left unchanged and block staging. Git may show the review folder as untracked, or may hide its contents when existing ignore patterns such as `node_modules/` match paths under the run. Use `git check-ignore -v <review-path>` to inspect this; Hibernator never changes the target's `.gitignore` or configuration.
 
-## Use Hibernator with Your AI Coding Agent
+## CLI reference
 
-Open an agent with local terminal access and grant it permission to inspect only the folder you choose. The README and Agent Skill provide instructions. Filesystem and command access depend on the agent host and its permissions.
+| Command | Behavior |
+|---|---|
+| `doctor` | Show local Python, Git, platform, version, and state-directory information. |
+| `scan --project PATH` | Read-only classifications and logical sizes. |
+| `retire --project PATH [--output DIRECTORY]` | Read-only retirement inventory saved as a private report pair. |
+| `plan --project PATH [--output PLAN]` | Create the exact staging plan; supports repeatable `--exclude RELATIVE_PATH`. |
+| `stage --plan PLAN` | Owner-approved, validated, reversible same-volume moves. `--report` is an accepted alias for older scripts. |
+| `status --project PATH` | List transaction states without hashing large candidate contents. |
+| `verify --report MANIFEST` | Verify staged identities and content fingerprints. |
+| `undo --report MANIFEST` | Restore staged entries without overwriting existing paths. |
+| `restore --project PATH --dry-run` | Print dependency reconstruction guidance; never runs installers. |
+| `apply --plan PLAN` | Compatibility refusal; permanent deletion is unavailable. |
 
-- **Codex:** The checkout carries a discoverable project skill. A Codex session has run a synthetic scan with the Hibernator workflow.
-- **Claude Code, Gemini CLI, Google Antigravity, and Cursor:** Their documented skill discovery or manual setup is covered in the [Agent Skill guide](docs/AGENTS.md). Hibernator invocation in these hosts has not been verified.
-- **Other terminal-capable agents:** Install the CLI where the agent's terminal runs, then paste the prompt below. The prompt works without native skill discovery if the agent can run the CLI.
+All commands support `--format text` or `--format json`. See the full [CLI reference](docs/CLI.md).
+Long-running filesystem checks report progress on stderr, leaving JSON output on stdout parseable.
 
-### Copy-paste prompt
+## Recovery records and byte accounting
+
+Private transaction records are stored outside the project at `%LOCALAPPDATA%\hibernator\transactions` on Windows, or `$XDG_STATE_HOME/hibernator/transactions` (falling back to `~/.local/state/hibernator/transactions`) on Linux and macOS. If a configured location resolves inside the project, Hibernator uses a sibling state directory or refuses if it cannot find a safe location.
+
+- **Observed logical bytes** are file lengths in the project, excluding `HIBERNATOR_REVIEW`.
+- **Eligible bytes** are logical file lengths in the exact plan.
+- **Staged bytes** are logical file lengths moved to the review folder.
+- **Reclaimed bytes** from stage and undo are always zero.
+
+If you manually delete a staged run, the private recovery record remains. In Windows File Explorer, deletion may send the staged folder to the Recycle Bin; disk space may not be reclaimed until you permanently remove it yourself. Hibernator never empties the Recycle Bin. `verify` reports missing entries, while `restore --dry-run` uses preserved manifests and lockfiles to suggest dependency reconstruction. Reinstalling dependencies cannot recover unique local edits, secrets, databases, uploads, private downloads, or other data without a preserved source.
+
+## Supported technologies
+
+Current narrow rules cover npm `node_modules`, copied-interpreter Python environments with verified `pyvenv.cfg` and wheel RECORD entries, Python bytecode, pytest caches, Next.js `.next/cache`, and Vite cache paths. npm shrinkwrap takes precedence; package metadata and npm's hidden install lock are cross-checked where available, but installed files are not authenticated against the registry archive. Python editable installs, external local dependencies, changed RECORD files and unrecorded package files are blocked. Unix venv layouts using symlinked interpreters are blocked by the no-link rule. Yarn and pnpm are partial and common link-based layouts are blocked. Java/Maven/Gradle, Rust/Cargo, Flutter/Dart, .NET, Go, and other layouts are unsupported and remain protected or for review.
+
+## Use with coding agents
+
+The canonical instruction file is `.agents/skills/hibernator/SKILL.md`. Copy that directory to a user skill location to use it across projects; do not clone Hibernator into each target project.
+
+| Host | Documented setup | Hibernator host testing |
+|---|---|---|
+| OpenAI Codex | `.agents/skills/` for project skills and `~/.agents/skills/` for user skills. [Codex Skills](https://developers.openai.com/codex/skills/) | User-skill installation and separate-session runtime on a disposable synthetic project are verified, including stage, verify, and undo. Real-project acceptance is pending. |
+| Claude Code | `.claude/skills/` and `~/.claude/skills/`. [Claude Code Skills](https://code.claude.com/docs/en/skills) | Host documentation verified; Hibernator runtime/install not tested in Claude Code. |
+| Gemini CLI | Shared Agent Skills paths and Gemini-specific workspace/global paths; `gemini skills` manages local skills. [Gemini CLI Skills](https://geminicli.com/docs/cli/skills/) | Host documentation verified; Hibernator runtime/install not tested in Gemini CLI. |
+| Google Antigravity | Workspace `.agents/skills/`; App/CLI global shared path `~/.gemini/config/skills/` and `~/.agents/skills/`. [Antigravity Skills](https://antigravity.google/docs/skills/) | Host documentation verified; Hibernator runtime/install not tested in Antigravity. |
+| Cursor | Official release notes confirm Agent Skills support. Current Cursor documentation redirects to a different product site, so the current Cursor discovery path and Hibernator invocation are unverified. [Cursor 2.4 release notes](https://cursor.com/changelog/2-4) | Not tested in Cursor. |
+| Other terminal-enabled agents | Use the manual command prompt below only if the host provides local terminal access and supports the needed interactive owner confirmation. | Not claimed or tested. |
+
+### Codex Desktop invocation
+
+Install the skill into the user skills directory once. If a skill already exists, preserve it before updating. From your Hibernator checkout in PowerShell:
+
+```powershell
+$target = Join-Path $HOME '.agents\skills\hibernator'
+$source = (Resolve-Path '.agents\skills\hibernator\SKILL.md').Path
+New-Item -ItemType Directory -Force -Path $target | Out-Null
+$live = Join-Path $target 'SKILL.md'
+if (Test-Path -LiteralPath $live) {
+  $backup = Join-Path $target ('SKILL.md.backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.bak')
+  Copy-Item -LiteralPath $live -Destination $backup
+  Get-FileHash -Algorithm SHA256 -LiteralPath $backup
+}
+Copy-Item -LiteralPath $source -Destination $live -Force
+Get-FileHash -Algorithm SHA256 -LiteralPath $live
+```
+
+Open Codex Desktop and select or mention **hibernator** from Skills; you can also ask: ���Use Hibernator on this project.��� If the skill was installed after Codex started, reload or restart the session. In Codex CLI or the IDE extension, use `$hibernator` when explicitly selecting a skill. Install the Python CLI separately as described above.
+
+For Claude Code, Gemini CLI and Antigravity, install the canonical skill under their documented user path or use the shared `~/.agents/skills/` location where supported. Copy only the skill folder, not the Hibernator source repository.
+
+### Manual prompt for terminal-capable agents
 
 ```text
-Use Hibernator to prepare a read-only retirement report for this inactive local
-Git project. Confirm the exact project root, invoke retire once, summarize the
-largest advisory candidates, protected items, limitations and local report
-locations, then stop. I alone decide and perform any manual cleanup.
+Use the installed Hibernator CLI on this exact project root: <absolute path>.
+Create a read-only plan, explain every candidate and warning, and show the full
+plan digest. Ask me to approve the exact list before staging. Never type the
+terminal approval phrase on my behalf. Stage only after I approve, then show
+the HIBERNATOR_REVIEW run folder and private manifest. Explain undo and verify.
+Stop and leave all final deletion to me. Never run an installer.
 ```
 
-See [Agent Skill installation, discovery, and troubleshooting](docs/AGENTS.md). The CLI and skill are installed separately.
+See the [Agent Skill installation guide](docs/AGENTS.md) for host-specific details and verification status.
 
-## Restoration guidance
+## Testing and performance
 
-`restore --dry-run` reads supported manifests and lockfiles. For example, an npm lockfile can produce a suggested `npm ci` step. Nested projects can receive their own working-directory hints. Review the suggestion and any warnings before running a package manager yourself.
+The test suite builds disposable synthetic Git projects. It does not stage or move personal projects. See the [end-to-end demo report](benchmarks/END_TO_END_DEMO.md). On 2026-12-17, a Windows/Python 3.13.14 run completed 111 tests: 102 passed and 9 skipped (8 link/junction privilege cases, one POSIX-only fsync case). A separate live Codex Skill session staged six candidates totaling 23,427,237 logical bytes in a synthetic project, verified them, and undid the transaction. Eleven tracked-file hashes and six protected local-file hashes matched; Git HEAD, index, staged diff, and status matched the baseline. The scan excluded review-folder contents, and the private recovery record provided a non-mutating restore preview. Staging reclaimed zero bytes and no files were automatically deleted. Real-project acceptance remains pending; other agent hosts remain unverified. Cross-platform CI for this revision is pending. 1K, 10K, 50K and 100K scan measurements and limitations are recorded in [benchmarks/RESULTS.md](benchmarks/RESULTS.md). Run:
 
-The preview leaves installers unexecuted. Reinstalling dependencies cannot recover local-only files, secrets, databases, custom edits inside generated directories, or data that exists nowhere else. See the [restoration guide](docs/RESTORE_GUIDANCE.md).
+```text
+python -m unittest discover -v
+python -m compileall -q src tests
+python -m hibernator --help
+python -m hibernator doctor
+python -m pip wheel --no-deps --wheel-dir dist .
+```
 
-## Privacy and security
+Windows junction and symlink behavior depends on privileges and filesystem; skipped tests are unverified. Staging and undo are not independently certified against every Windows filesystem or concurrent hostile writer. See [testing](docs/TESTING.md), [safety](docs/SAFETY.md), and [troubleshooting](docs/FAQ.md).
 
-- Retire, verify, scan, plan, and restore preview work offline and leave the target repository untouched. Plans and saved reports are written outside it.
-- Git-tracked content and local changes are protected by conservative rules. Unknown content is preserved or flagged for review. Secret-like names are protected without reading their values for classification.
-- Traversal rejects or skips filesystem boundaries such as symlinks, reparse points, nested Git repositories, and different-device entries where applicable. Actual filesystem behavior varies by platform.
-- Report and plan digests detect inconsistent or altered data. Private JSON includes a bound local root. Keep both reports, plans, and filenames private.
+## Development policy
 
-Production apply is a prompt-free refusal. See the [safety model](docs/SAFETY.md) and [security policy](SECURITY.md).
-
-## Testing and validation
-
-The [verified baseline CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/45579668204) passed 18 of 18 jobs for commit `76fda646ec9b9d42f2fc2b87ad84d1502a413fd2`. It covers Python 3.10–3.14 on Windows, Ubuntu, and macOS, including synthetic fixtures, wheel build and installation, installed console startup, and Agent Skill packaging. Windows junction fixture checks and other platform-specific cases can skip. Those cases remain unverified. That run predates retirement. See the [retirement verification record](docs/RETIREMENT_VALIDATION.md) for measurements of this revision.
-
-See [testing instructions](docs/TESTING.md) and the [release gate matrix](docs/RELEASE_GATE_MATRIX.md) for coverage and remaining checks.
-
-## Architecture
-
-`inventory` and `git_state` gather working-tree and Git observations. `retire_rules` evaluates recovery evidence. `retirement_reports` saves and validates report pairs. The legacy scan and plan retain deep fingerprints. The Agent Skill tells compatible agents how to operate the CLI. [Architecture notes](docs/ARCHITECTURE.md)
-
-## Roadmap and limitations
-
-The next step is owner-led, read-only acceptance testing on an inactive repository, followed by usability improvements based on that feedback. Future coverage can improve around editable Python installs, linked package-manager layouts, additional build caches and filesystem validation. Manual cleanup remains owner-managed.
-
-## Contribute or report a problem
-
-Open a [GitHub issue](https://github.com/YellankiKaushik/Hibernator-Skill/issues) with your OS, Python and Git versions, observed behavior, and a minimal synthetic reproduction. Keep secrets and raw project data private. Follow the [contribution guide](docs/CONTRIBUTING.md) and use the [security reporting process](SECURITY.md) for suspected vulnerabilities.
-
-Hibernator is distributed under the [MIT License](LICENSE).
-
-## Troubleshooting and uninstall
-
-| Problem | What to try |
-| --- | --- |
-| Python or Git is unavailable | Check the installed versions with `python --version` or `py -3 --version` and `git --version`. Restart the terminal after installation. |
-| Python cannot create the environment, or pip cannot build the package | Check venv support and whether pip can obtain the declared build dependency. Retry from the Hibernator checkout. |
-| The Hibernator command is unavailable | Use the installation environment's Python with `-m hibernator`. |
-| The agent cannot find the Skill | Open a trusted checkout, check the host-specific discovery path and permissions, then start a new session. Use the copy-paste prompt if needed. |
-| A scan is refused or incomplete | Confirm you selected the Git root and have read access. Review the exact reported reason before trying again. [FAQ](docs/FAQ.md) |
-
-To uninstall, run `python -m pip uninstall hibernator-skill` with the Python from the same environment you installed into. Remove any separately installed Agent Skill through its host. Keep or remove saved plans and reports according to your needs.
+Never use a personal project as a cleanup fixture. The owner alone performs final deletion. Publishing, tagging, and package releases require explicit owner authorization. Hibernator uses the standard MIT License.

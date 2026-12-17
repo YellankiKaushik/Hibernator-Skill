@@ -2,15 +2,21 @@
 
 Changes for each unreleased version are recorded here. No GitHub Release, tag, or PyPI publication has been created.
 
-## Unreleased - 0.2.0
+## Unreleased — 0.2.0
 
-- Added one-pass read-only retirement with private Markdown and JSON reports, exact filters, and optional separate read-only verification.
-- Added metadata-only fast observation and eligible-content deep mode. Legacy schema-2 plans retain content fingerprinting and stale checks.
-- Hardened Git and report boundaries and added npm, pinned Python and cache evidence checks.
-- Made production apply a prompt-free refusal and moved approval and removal prototypes into synthetic tests outside the installed package.
-- Updated the Agent Skill to run retirement once and stop. Kept the earlier demo and MIT license.
+- Replaced the preview-only retirement flow with exact-plan, owner-approved staging into `HIBERNATOR_REVIEW/<run-id>`, using same-volume no-overwrite moves and preserving relative paths.
+- Added private durable transaction records, candidate verification, transaction status, undo with collision refusal, rollback journaling, and recovery guidance that remains after manual review-folder deletion.
+- Kept permanent deletion unavailable in the production CLI and removed the old deletion prototype from the installed package; deletion-only regression helpers now live under `tests/`.
+- Excluded review folders from future inventory and restore discovery, and refused staging plans produced from incomplete scans.
+- Tightened npm lockfile v2/v3 installed package metadata checks and surfaced local modification limits for npm and Python environments.
+- Added synthetic staging and recovery tests, wheel/CLI/skill packaging checks in CI, portable Agent Skill setup guidance, and a synthetic 10,000-file benchmark.
+- Updated safety, architecture, CLI, recovery, dependency, installation, host-integration, and owner acceptance documentation.
+- Fresh local Windows validation: 111 tests ran, 102 passed and 9 skipped (8 link/junction privilege skips and one POSIX-only fsync test). Wheel install, external-directory CLI startup, and packaged Skill checks passed. Synthetic scan-only benchmarks covered 50,000 and 100,000 files; a 10,000-file lifecycle staged and undid 40,960,040 logical bytes with zero reclaimed bytes. See `benchmarks/RESULTS.md` for timings and memory measurements. A disposable full lifecycle demo preserved protected hashes and Git state and retained its private recovery record after the test-only manual-deletion simulation.
+- A separate live Codex Skill session completed the staging acceptance workflow on a disposable synthetic Git project: six candidates totaling 23,427,237 logical bytes were staged, verified, and restored. Hashes for 11 tracked files and 6 protected local files matched; Git HEAD, index, staged diff, and status matched; review-folder exclusion and non-mutating recovery guidance passed. Staging reclaimed zero bytes. No files were automatically deleted.
+- A fresh local Windows run on 2026-12-17 also completed 111 tests: 102 passed and 9 skipped (8 link/junction privilege cases and one POSIX-only fsync test). Cross-platform GitHub Actions for this staging revision is recorded in `docs/RELEASE_GATE_MATRIX.md` after it runs.
+- No personal project was staged; personal-project acceptance and other agent-host runtime tests remain pending. No GitHub Release, tag, or PyPI publication has been created.
 
-## 0.1.0 preview history
+## Historical — 0.1.0
 
 - Consolidated C-01 through C-08 development into the existing implementation, preserving its commit history.
 - Fixed nested cache matching and added realistic Node dependency-tree and Python editable-install classification coverage. Node package `data/` and unknown contents remain protected or for review unless safe regeneration is established.
