@@ -35,7 +35,9 @@ The transaction journal fsyncs files and parent directories on POSIX. Windows fi
 
 ## Local validation record
 
-The final local publication check on Windows/Python 3.13.14 ran `python -m compileall -q src tests` and the complete `python -m unittest discover -q` suite: 145 tests, 132 passed and 13 skipped. A fresh wheel was built, installed into an isolated temporary virtual environment, and exercised through its module and console entry points; its packaged Skill, scan/plan commands, noninteractive stage refusal, status, verification, and read-only legacy retirement behavior passed. The configured Ubuntu/macOS and Python 3.10–3.14 matrix is still pending until the publication branch checks complete.
+The final local publication check on Windows/Python 3.13.14 ran `python -m compileall -q src tests` and the complete `python -m unittest discover -q` suite: 145 tests, 132 passed and 13 skipped. A fresh wheel was built, installed into an isolated temporary virtual environment, and exercised through its module and console entry points; its packaged Skill, scan/plan commands, noninteractive stage refusal, status, verification, and read-only legacy retirement behavior passed.
+
+The final [publication CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218) passed 18/18 jobs on commit `373b3af`: 15 Windows, Ubuntu, and macOS 15 Intel × Python 3.10–3.14 unit/package jobs and three adversarial-fixture jobs. Each unit/package job built and installed the wheel and verified the CLI and packaged Skill. The earlier `macos-latest` Apple silicon run could not acquire a runner and was canceled; Apple silicon remains unverified by CI. The Windows link/junction skips and other platform-specific limitations below remain unverified.
 
 Staging tests also exercise hard links, mocked reparse points, path collisions, Unicode and spaces, long paths, locked-file outcomes, stale plans, partial failures, rollback, verify, undo, and recovery after manual deletion. Windows link/junction privilege skips and the POSIX-only fsync skip are not passes. Actual Windows ACL-denial and second-volume tests were unavailable; cross-volume behavior was covered with an injected `EXDEV` failure, and no hostile-writer race or power-loss claim is made.
 
@@ -43,7 +45,7 @@ Staging tests also exercise hard links, mocked reparse points, path collisions, 
 
 On 2026-12-17, a separate Codex session discovered and invoked the installed Hibernator Skill and completed the full lifecycle on the owner's disposable synthetic Git project. The installed CLI was version 0.2.0. Six candidates totaling 23,427,237 logical bytes were staged, each verified intact at its preserved relative path, then restored by `undo`. SHA-256 comparisons matched for all 11 tracked files and 6 protected local files. Git HEAD, index hash, staged diff, and status matched the pre-stage baseline. A subsequent scan excluded review-folder contents; the private recovery record remained outside the review folder; `restore --dry-run` produced guidance without running installers. Staging reclaimed zero bytes, no files were automatically deleted, and no personal project was used.
 
-This is synthetic Codex runtime evidence, not personal-project acceptance or evidence for other agent hosts. Codex is the only runtime-tested host. Claude Code, Gemini CLI, Google Antigravity, Cursor, and generic agents remain unverified. The full revised cross-platform CI result is pending until linked in the release gate matrix.
+This is synthetic Codex runtime evidence, not personal-project acceptance or evidence for other agent hosts. Codex is the only runtime-tested host. Claude Code, Gemini CLI, Google Antigravity, Cursor, and generic agents remain unverified. The full revised cross-platform CI result passed 18/18 jobs; the final workflow link and Apple silicon limitation are recorded above and in the release gate matrix.
 
 ## Benchmarking
 

@@ -2,13 +2,14 @@
 
 > **Historical baseline:** the matrix below records the 0.1.0 read-only preview revision and November 2026 CI runs. It does not validate the later 0.2.0 staging/undo implementation. See `docs/TESTING.md` and the current changelog entry for this revision's actual evidence; do not carry baseline test results forward as staging validation.
 
-## Current 0.2.0 implementation evidence (2026-12-17)
+## Current 0.2.0 implementation evidence (through 2026-12-18)
 
 - The final local Windows/Python 3.13.14 publication check ran 145 tests: 132 passed and 13 skipped. Compilation and fresh wheel installation/smoke checks passed. Skipped platform-specific cases remain unverified; see [testing](TESTING.md).
 - A separate live Codex Skill session completed scan, exact-plan approval, staging, verify, status, review-folder exclusion, undo, post-undo verification, and restore preview on a disposable synthetic Git project. Six candidates totaling 23,427,237 logical bytes were staged and restored. Eleven tracked-file hashes and six protected local-file hashes matched; Git HEAD, index, staged diff, and status matched. Staging reclaimed zero bytes and no files were automatically deleted.
 - The installed 0.2.0 CLI and canonical user Skill passed the separate synthetic Codex acceptance. A fresh wheel, console command, and packaged Skill smoke test also passed locally; [testing](TESTING.md) records the exact scope.
 - Synthetic lifecycle and scan-only benchmark measurements are recorded in [benchmarks](../benchmarks/RESULTS.md). They use generated projects; no personal project was measured.
-- **Pending:** revised Windows/Ubuntu/macOS × Python 3.10–3.14 GitHub Actions must pass on the publication branch before merge. Record final workflow links here after the last documentation change and green run.
+- The final [publication CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218) passed 18/18 jobs on implementation commit `373b3af`: all 15 Windows, Ubuntu, and macOS 15 Intel × Python 3.10–3.14 unit/package jobs, plus three OS-specific adversarial-fixture jobs. The unit/package jobs built and installed the wheel, exercised the installed CLI, and verified the packaged Skill.
+- The initial `macos-latest` Apple silicon job could not acquire a hosted runner and was canceled after remaining queued. The final matrix uses documented macOS 15 Intel runners; Apple silicon is not covered by this run.
 - First personal-project acceptance remains pending. Gemini CLI, Antigravity, Claude Code, Cursor, and other agent-host runtimes remain unverified. Windows link/junction privilege cases, ACL-denial, real second-volume, network filesystem, hostile-writer race, and power-loss durability cases remain unverified; see [testing](TESTING.md) and [security review gates](SECURITY_REVIEW_GATE.md).
 - No personal project was staged, and no production deletion, GitHub release tag, or package-registry release has occurred.
 

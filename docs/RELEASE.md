@@ -7,7 +7,7 @@ Version 0.2.0 implements reversible, exact-plan staging and undo. Use current te
 - [x] Run the final local synthetic fixture suite (145 tests: 132 passed, 13 skipped); record platform-specific skips as unverified.
 - [x] Build/install checks, CLI startup, and packaged Skill verification passed in a fresh local wheel environment; see the testing record.
 - [x] Complete a separate-session Codex Skill runtime test on a synthetic project, including exact-plan approval, staging, verification, undo, and protected-file comparisons.
-- [ ] Run the updated full Windows, Ubuntu, macOS, and Python 3.10–3.14 GitHub Actions matrix; require green checks before merging.
+- [x] Run the updated Windows, Ubuntu, and macOS 15 Intel × Python 3.10–3.14 GitHub Actions matrix; all 18 jobs passed in [run 50134508218](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218).
 - Record relevant skips as unverified, especially Windows junction/reparse behavior.
 - Review staging/undo behavior on each intended filesystem and obtain independent review of the exact supported threat model.
 - [x] Complete end-to-end owner acceptance on the disposable synthetic project.
