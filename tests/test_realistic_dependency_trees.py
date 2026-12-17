@@ -349,6 +349,20 @@ class RealisticDependencyTreeTests(unittest.TestCase):
                 self.assertIn("symlink or reparse point", item.reason)
                 lib64.unlink()
                 item = next(entry for entry in scan(fixture.root).items if entry.path == ".venv")
+            environment = fixture.root / ".venv"
+            site_directories = [environment / "Lib" / "site-packages"]
+            site_directories.extend(environment.glob("lib/python*/site-packages"))
+            bundled_test_archive = next(
+                (site / "pkg_resources/tests/data/my-test-package-zip/my-test-package.zip"
+                 for site in site_directories
+                 if (site / "pkg_resources/tests/data/my-test-package-zip/my-test-package.zip").is_file()),
+                None,
+            )
+            if bundled_test_archive is not None:
+                self.assertEqual("BLOCKED", item.decision, item.reason)
+                self.assertIn("Contains local data or an unverified download", item.reason)
+                bundled_test_archive.unlink()
+                item = next(entry for entry in scan(fixture.root).items if entry.path == ".venv")
             self.assertEqual("REGENERABLE", item.decision, item.reason)
             self.assertIn("RECORD hashes match", item.reason)
             self.assertGreater(item.logical_bytes, 0)
