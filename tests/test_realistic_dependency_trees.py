@@ -343,6 +343,12 @@ class RealisticDependencyTreeTests(unittest.TestCase):
             fixture.commit("pyproject.toml")
             venv.EnvBuilder(with_pip=True, symlinks=False).create(fixture.root / ".venv")
             item = next(entry for entry in scan(fixture.root).items if entry.path == ".venv")
+            lib64 = fixture.root / ".venv" / "lib64"
+            if lib64.is_symlink():
+                self.assertEqual("BLOCKED", item.decision, item.reason)
+                self.assertIn("symlink or reparse point", item.reason)
+                lib64.unlink()
+                item = next(entry for entry in scan(fixture.root).items if entry.path == ".venv")
             self.assertEqual("REGENERABLE", item.decision, item.reason)
             self.assertIn("RECORD hashes match", item.reason)
             self.assertGreater(item.logical_bytes, 0)

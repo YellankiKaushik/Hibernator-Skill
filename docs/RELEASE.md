@@ -4,8 +4,8 @@ Version 0.2.0 implements reversible, exact-plan staging and undo. Use current te
 
 ## Before considering a release
 
-- [x] Run the full local synthetic fixture suite (102 passed, 9 skipped); record skipped Windows link/junction and POSIX-only fsync cases.
-- [x] Build/install checks, CLI startup, and packaged Skill verification are recorded in the testing documentation.
+- [x] Run the final local synthetic fixture suite (145 tests: 132 passed, 13 skipped); record platform-specific skips as unverified.
+- [x] Build/install checks, CLI startup, and packaged Skill verification passed in a fresh local wheel environment; see the testing record.
 - [x] Complete a separate-session Codex Skill runtime test on a synthetic project, including exact-plan approval, staging, verification, undo, and protected-file comparisons.
 - [ ] Run the updated full Windows, Ubuntu, macOS, and Python 3.10–3.14 GitHub Actions matrix; require green checks before merging.
 - Record relevant skips as unverified, especially Windows junction/reparse behavior.

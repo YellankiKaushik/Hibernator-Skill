@@ -1,7 +1,7 @@
-"""Unwired descriptor-relative deletion prototype for synthetic fixtures only.
+"""Descriptor-relative deletion regression fixture for synthetic projects only.
 
-This module is intentionally not called by the CLI or production cleanup entry
-point. Production deletion remains disabled pending platform-specific review.
+This test-only module is not packaged with Hibernator and is never called by the
+production CLI or staging workflow.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from hibernator.discovery import canonical_root
 from hibernator.errors import ApplyRefused, InvalidPlan
 from hibernator.git_state import read_git_state
 from hibernator.plans import validate_current, validate_plan
-from tests.cleaner_fixture import _TEST_OWNED_ROOTS
 
 
 class UnsupportedDeletionPlatform(ApplyRefused):
@@ -97,6 +96,8 @@ def remove_test_fixture_candidate(plan: dict, relative_path: str) -> None:
     required_dir_fd = (os.open, os.stat, os.unlink, os.rmdir)
     if not all(function in os.supports_dir_fd for function in required_dir_fd) or os.listdir not in os.supports_fd:
         raise UnsupportedDeletionPlatform("Required directory-relative filesystem operations are unavailable.")
+
+    from tests.fixture_deletion import _TEST_OWNED_ROOTS  # Imported lazily to avoid a module cycle.
 
     validate_plan(plan)
     matches = [candidate for candidate in plan["candidates"] if candidate["path"] == relative_path]

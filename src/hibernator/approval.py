@@ -25,7 +25,11 @@ def confirm_exact_plan(plan: dict, input_fn=input, output: TextIO | None = None)
         print(f"  {item['decision']:<12} {item['path']} ({item['logical_bytes']} bytes) - {item['reason']}", file=output)
     expected = f"DELETE {plan['digest']}"
     print(f"Type {expected} to approve this exact plan: ", end="", file=output, flush=True)
-    if input_fn().strip() != expected:
+    try:
+        response = input_fn()
+    except EOFError as exc:
+        raise ApplyRefused("Approval input ended before exact confirmation; no files were changed.") from exc
+    if response.strip() != expected:
         raise ApplyRefused("Approval was not an exact match; no files were changed.")
 
 
@@ -45,6 +49,10 @@ def confirm_exact_stage(plan: dict, input_fn=input, output: TextIO | None = None
             print(f"    Review: {warning}", file=output)
     expected = f"STAGE {plan['digest']}"
     print(f"Type {expected} to approve these exact moves: ", end="", file=output, flush=True)
-    if input_fn().strip() != expected:
+    try:
+        response = input_fn()
+    except EOFError as exc:
+        raise ApplyRefused("Approval input ended before exact confirmation; nothing was moved.") from exc
+    if response.strip() != expected:
         raise ApplyRefused("Approval was not an exact match; nothing was moved.")
     return plan["digest"]

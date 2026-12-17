@@ -4,9 +4,9 @@
 
 ## Current 0.2.0 implementation evidence (2026-12-17)
 
-- A fresh local Windows run completed 111 tests: 102 passed and 9 skipped (8 link/junction privilege cases; one POSIX-only directory-fsync case). See [testing](TESTING.md) for exact limitations.
+- The final local Windows/Python 3.13.14 publication check ran 145 tests: 132 passed and 13 skipped. Compilation and fresh wheel installation/smoke checks passed. Skipped platform-specific cases remain unverified; see [testing](TESTING.md).
 - A separate live Codex Skill session completed scan, exact-plan approval, staging, verify, status, review-folder exclusion, undo, post-undo verification, and restore preview on a disposable synthetic Git project. Six candidates totaling 23,427,237 logical bytes were staged and restored. Eleven tracked-file hashes and six protected local-file hashes matched; Git HEAD, index, staged diff, and status matched. Staging reclaimed zero bytes and no files were automatically deleted.
-- The installed 0.2.0 CLI and canonical user Skill matched the tested source. Wheel/CLI/Skill packaging checks are recorded in [testing](TESTING.md) and will be rerun for the publication branch.
+- The installed 0.2.0 CLI and canonical user Skill passed the separate synthetic Codex acceptance. A fresh wheel, console command, and packaged Skill smoke test also passed locally; [testing](TESTING.md) records the exact scope.
 - Synthetic lifecycle and scan-only benchmark measurements are recorded in [benchmarks](../benchmarks/RESULTS.md). They use generated projects; no personal project was measured.
 - **Pending:** revised Windows/Ubuntu/macOS × Python 3.10–3.14 GitHub Actions must pass on the publication branch before merge. Record final workflow links here after the last documentation change and green run.
 - First personal-project acceptance remains pending. Gemini CLI, Antigravity, Claude Code, Cursor, and other agent-host runtimes remain unverified. Windows link/junction privilege cases, ACL-denial, real second-volume, network filesystem, hostile-writer race, and power-loss durability cases remain unverified; see [testing](TESTING.md) and [security review gates](SECURITY_REVIEW_GATE.md).

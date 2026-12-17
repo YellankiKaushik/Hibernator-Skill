@@ -350,6 +350,21 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertFalse((self.fixture.root / "node_modules").exists())
 
+    def test_cli_refuses_cleanly_when_approval_input_ends(self):
+        plan = make_plan(self.fixture.root)
+        plan_path = Path(self.temp.name) / "plan-eof.json"
+        save_plan(plan, plan_path)
+        output = io.StringIO()
+        with self.state_store(), patch("sys.stdin.isatty", return_value=True), patch(
+            "hibernator.cli.input", create=True, side_effect=EOFError
+        ):
+            with redirect_stdout(output), redirect_stderr(io.StringIO()):
+                code = main(["stage", "--plan", str(plan_path), "--format", "json"])
+        self.assertEqual(5, code)
+        self.assertIn("Approval input ended before exact confirmation", json.loads(output.getvalue())["error"])
+        self.assertTrue((self.fixture.root / "node_modules").is_dir())
+        self.assertEqual([], transaction_status(self.fixture.root)["transactions"])
+
     def test_end_to_end_cli_retire_stage_verify_status_and_undo(self):
         plan_path = Path(self.temp.name) / "e2e-plan.json"
         progress = io.StringIO()
