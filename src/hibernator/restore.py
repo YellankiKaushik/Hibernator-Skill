@@ -10,7 +10,7 @@ from .util import is_directory_nofollow, is_regular_nofollow, is_reparse_point
 
 NODE_LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock")
 PYTHON_MANIFESTS = ("pyproject.toml", "requirements.txt", "Pipfile", "setup.py")
-SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".tox", "dist", "build"}
+SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".tox", "dist", "build", "hibernator_review"}
 
 
 def _same_device(path: Path, device: int) -> bool:
@@ -40,7 +40,7 @@ def _manifest_directories(root: Path, root_device: int) -> tuple[list[Path], lis
             except OSError:
                 continue
             if (
-                name not in SKIP_DIRS
+                name.casefold() not in SKIP_DIRS
                 and is_directory_nofollow(child)
                 and not is_reparse_point(info)
                 and _same_device(child, root_device)

@@ -1,9 +1,43 @@
 # Architecture
 
-`retirement` coordinates input validation, a single working-tree inventory and a private report pair. `git_state` snapshots the selected index and HEAD tree, builds a sorted tracked-prefix index, and checks administrative boundaries. The inventory folds the logical sizes of safe entries bottom-up, stops project discovery at artifact boundaries and continues their protection checks. Project and dependency metadata is scoped to one invocation. Fast fingerprints encode relative path and metadata in deterministic traversal order. Explicit deep mode hashes observed, eligible files without another tree walk.
+Hibernator separates project reasoning from filesystem authority. The AI Skill explains the CLI's evidence and asks the owner to approve the exact saved plan. Deterministic Python code validates all paths and plan state; model judgment cannot override those checks.
 
-`retire_rules` applies scoped Node, Python and cache rules, and shares recovery terminology and package-manager guidance with `restore`. `retirement_reports` validates schema and totals, renders inert paths and commits per-file outputs with a completion record. `verify` binds the pair back to the selected root and observes listed directory entries without a full scan.
+```mermaid
+flowchart LR
+    A[scan / retire] --> B[Git-aware discovery]
+    B --> C[KEEP / REGENERABLE / REVIEW / BLOCKED]
+    C --> D[Fingerprint-bound plan]
+    D --> E{Owner confirms exact digest}
+    E -->|declines or stale| F[No move]
+    E -->|approved| G[Revalidate plan and candidates]
+    G --> H[No-overwrite same-volume rename]
+    H --> I[HIBERNATOR_REVIEW / run-id]
+    H --> J[Private recovery journal]
+    J --> K[status / verify / undo]
+    I --> L[Owner manually deletes or asks for undo]
+```
 
-Legacy discovery reuses the no-follow metadata enumerator for sizing and topology. It retains its classifications and candidate content hash format. `plans` can consume a prior compatible scan and retains schema-2 validation. The standalone restoration command retains monorepo guidance. Legacy report types stay distinct from retirement.
+## Components
 
-The Agent Skill delegates to one local `retire` call and stops. The installed package has a plain compatibility refusal for legacy apply. Historical deletion and approval prototypes live in the disposable test harness.
+- `git_state` reads the selected Git root, tracked index, HEAD, and worktree status. `HIBERNATOR_REVIEW` is excluded from later inventory/status traversal; tracked Git index and diff observations remain checked.
+- `discovery` validates the project root, inventories candidate directories and technology markers in one pass, and excludes review folders and nested Git boundaries. Candidate safety is checked without following links; eligible candidates have their logical size and streamed content fingerprint computed in one combined pass.
+- `rules` contains positive-evidence rules for Node dependencies, Python environments, bytecode and pytest caches, Next.js cache, and Vite cache.
+- `plans` binds a saved exact candidate set to root identity, Git observations, rule version, classifications, candidate identities, and fingerprints. Relevant changes make a plan stale.
+- `approval` prints the exact project, candidates, warnings and fingerprint, and requires direct terminal input.
+- `staging` validates again after approval, creates a unique review run, journals every move outside the project, uses no-overwrite same-volume renames, and records rollback outcomes.
+- `status` summarizes durable transactions without hashing large payloads. `verify` checks staged identity and content fingerprints. `undo` restores without overwriting and leaves a journal for interrupted or partial recovery.
+- `restore` reads preserved manifests/lockfiles and prints suggestions only. It never installs dependencies.
+- `cleaner.apply_production` is a compatibility refusal. Permanent-deletion regression helpers exist only under `tests/`, are excluded from the wheel, and operate on registered synthetic fixtures. The installed production package has no deletion backend.
+- Long filesystem operations emit periodic progress to stderr; structured JSON remains on stdout.
+
+## Transaction model
+
+The run folder and recovery record have independent lifetimes. Staged content is under `PROJECT_ROOT/HIBERNATOR_REVIEW/<run-id>/...`; the private transaction JSON is stored outside both the project and that folder. The journal is flushed before and after each candidate move and records original/staged relative paths, identities, fingerprints, classifications, reasons, sizes, state, and recovery directions.
+
+Each directory rename is atomic on supported same-volume filesystems; the sequence across multiple candidates is not an atomic transaction. A crash between the move and its final journal update leaves a `MOVING` entry that `status`, `verify`, or `undo` can inspect. Undo refuses destination collisions and will not overwrite any existing path.
+
+## Boundaries and limitations
+
+The engine does not read complete project source into an AI model, execute manifests, run installers, access a network, or edit `.gitignore`. Candidate tree fingerprints stream regular files in bounded chunks. Strong validation can still take time for very large dependency trees. The current scanner still performs a project size walk and a separate deeper candidate safety/fingerprint walk; candidate byte counting now shares the fingerprint traversal and technology detection shares candidate discovery. Benchmarks remain synthetic and must not be interpreted as measurements of a personal project.
+
+Filesystem calls can race with other processes. Atomic no-overwrite rename is implemented for Windows and supported Linux/macOS runtimes; unsupported POSIX runtimes refuse staging. This is not an independent security certification for every filesystem, network mount, antivirus, Windows reparse behavior, locked-file sharing mode, ACL, or concurrent hostile writer. Immediate path revalidation narrows but cannot eliminate a same-user path substitution race on path-based APIs. The final deletion remains outside the application.

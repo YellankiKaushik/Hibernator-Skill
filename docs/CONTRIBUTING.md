@@ -1,20 +1,24 @@
 # Contributing
 
-Hibernator handles destructive filesystem workflows. Changes must preserve the preview-only production boundary unless an independent platform security review and owner approval explicitly authorize a separate change.
+Hibernator supports exact-plan reversible staging and undo. Permanent deletion remains forbidden in production. Keep unknown content protected and do not add generic name-based candidates or approval bypasses.
 
 ## Development
 
-- Python 3.10+ and Git are required. Runtime code uses the Python standard library. Installing/building the package uses the declared setuptools build backend and may need access to a package cache or package index.
-- Run `python -m unittest discover -v` from the repository root.
-- Tests that remove files must use generated, marked Git fixtures under a temporary directory. Never target a developer's real project.
-- Add regression tests for observed failures. Tests must verify preservation of source, Git state, secrets, unknown content, and outside sentinels where relevant.
-- Keep exported reports free of absolute project paths and secrets. Do not introduce telemetry, network calls, package-manager execution, or model-dependent safety decisions.
-- Document platform-specific test limitations instead of skipping them silently or claiming compatibility. A skipped adversarial case is unverified.
+- Python 3.10+ and Git are required. Runtime code uses the Python standard library; package build uses the declared setuptools backend.
+- Run `python -m unittest discover -v` and the package smoke checks in `docs/TESTING.md`.
+- Move/undo tests must use generated Git projects under test-owned temporary directories. Never target a developer's real project.
+- Add before/after checks for source, Git metadata, secrets, unknown content, and outside sentinels when relevant.
+- Preserve uncommitted work and do not reset, clean, or overwrite user-owned files.
+- Keep reports private, minimize absolute-path exposure, and do not read or emit secret values.
+- Do not add telemetry, network calls, package-manager execution, or model-dependent filesystem safety decisions.
+- Document platform-specific limitations; a skipped adversarial case is unverified.
 
-## Changes and review
+## Review and release
 
-Use focused changes and include the exact test command and result in a pull request. Security-sensitive changes need a threat model, adversarial fixtures, and independent review. Never add generic approval bypasses, broad deletion commands, or implicit cleanup. Production deletion must remain disabled unless a separate owner-approved change passes the platform security gates.
+Filesystem staging changes need a threat model, adversarial fixtures, stale-plan checks, durable transaction tests, and independent platform review before broad claims. Keep `apply` as a permanent-deletion refusal. Never add automatic final deletion.
+
+No push, release, tag, or package publication is authorized by local code changes. Obtain separate owner approval before publishing.
 
 ## License
 
-Hibernator is licensed under the MIT License in the root [`LICENSE`](../LICENSE). Contributions must be submitted by people who have the right to contribute them. No separate contributor license agreement is required by this repository. Do not submit third-party code or assets unless their license permits inclusion and required attribution is retained.
+Hibernator is licensed under the MIT License in the root [`LICENSE`](../LICENSE). Contributions must be submitted by people with the right to contribute them. Do not add third-party code or assets unless their license permits inclusion and required attribution is retained.

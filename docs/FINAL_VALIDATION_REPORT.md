@@ -1,6 +1,8 @@
 # Hibernator Final Validation Report
 
-> Historical validation record for the earlier preview. See the [retirement verification record](RETIREMENT_VALIDATION.md) for retirement.
+## Current completion supplement — 2026-12-17
+
+The historical report below predates the 0.2.0 reversible-staging implementation. Current automated results, the successful separate-session Codex Skill acceptance test, and pending cross-platform CI are recorded in [Testing and validation](TESTING.md) and the [release gate matrix](RELEASE_GATE_MATRIX.md). The synthetic Codex acceptance passed: six candidates totaling 23,427,237 logical bytes were staged, verified, and restored; 11 tracked-file hashes and 6 protected local-file hashes matched; Git HEAD/index/staged diff/status matched; review-folder exclusion and non-mutating recovery guidance passed. No personal project was staged and no files were automatically deleted. Other agent-host runtimes and personal-project acceptance remain unverified.
 
 > **Historical snapshot:** This report records the pre-publication validation state as of 2026-11-16. The later published revision completed [GitHub Actions run #2](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/43814217765) successfully (18/18 jobs; Windows, Ubuntu, and macOS; Python 3.10–3.14). Each full test job ran 52 tests and skipped three Windows-junction cases. CI also built and installed the wheel, checked the console entry point, and verified the packaged skill file. These results supersede the pre-publication CI/package status below, but do not close production deletion or independent security-review gates. See the current [release gate matrix](RELEASE_GATE_MATRIX.md).
 

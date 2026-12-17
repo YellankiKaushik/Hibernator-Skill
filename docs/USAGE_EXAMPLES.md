@@ -1,25 +1,47 @@
 # Usage examples
 
-## Mixed local Git project
+All examples use local paths you own. Start with a synthetic project and inspect the exact plan before staging anything.
+
+## Read-only inventory
 
 ```text
-hibernator retire --project "/work/inactive-project" --output "/private/hibernator-results"
+hibernator doctor
+hibernator scan --project ./sample-app --format json
+hibernator plan --project ./sample-app --output ../sample-plan.json --format json
 ```
 
-Create the private output directory separately. Read the Markdown report for exact paths, preservation evidence, recovery inputs and owner checklist. The JSON stores the bound local root for separate verification.
+`scan`, `plan`, and `retire` do not move or delete target files. The staging plan lists exact candidates, protected items, warnings, logical bytes and a full digest. `retire` instead writes the private read-only retirement report pair.
 
-## Prioritize larger paths
+## Stage after exact approval
 
 ```text
-python -m hibernator retire --project "/work/inactive-project" --min-size-mib 64 --exclude apps/demo/node_modules --format json
+hibernator stage --plan ../sample-plan.json
 ```
 
-An exclusion must match an eligible path in your actual project. The detailed report records filtered paths as preserved.
+The CLI revalidates and prints the root, all candidate paths, warnings and fingerprint. In its direct interactive terminal, the owner types `STAGE <full-plan-digest>`. The command moves only the listed candidates into `./sample-app/HIBERNATOR_REVIEW/<run-id>` using no-overwrite same-volume moves. A stale plan or occupied destination is refused.
 
-## Observe changes later
+## Verify or undo
 
 ```text
-hibernator verify --report "/private/hibernator-results/retirement-RUN_ID/retirement.json"
+hibernator status --project ./sample-app
+hibernator verify --report "<private-transaction-manifest>"
+hibernator undo --report "<private-transaction-manifest>"
 ```
 
-Verification observes the listed path entries and Git index/HEAD metadata. A missing observation establishes absence at that time. Recovery hints are for owner review. For independent suggestions, run `hibernator restore --project PATH --dry-run`.
+Undo restores staged files only to unoccupied original paths. If any path is occupied, resolve the collision manually and retry. The transaction manifest remains outside the project and review folder.
+
+## Recovery guidance
+
+```text
+hibernator restore --project ./sample-app --dry-run
+```
+
+This prints dependency reconstruction suggestions and never runs installers. Reinstallation cannot restore unique local data.
+
+## Structured agent output
+
+```text
+hibernator plan --project "C:\work\sample app" --output "$env:LOCALAPPDATA\hibernator-plan.json" --format json
+```
+
+Keep plan and transaction paths private. Ask the owner to approve the exact candidate list and digest; never type the approval phrase on their behalf. Hibernator staging reclaims zero bytes, and final deletion remains the owner's action in their file manager.

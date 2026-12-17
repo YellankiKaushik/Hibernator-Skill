@@ -6,21 +6,26 @@ import stat
 import tempfile
 import uuid
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import Any, Callable
 
 from . import PLAN_SCHEMA_VERSION, RULE_PACK_VERSION
 from .discovery import scan
 from .errors import InvalidPlan, UnsupportedRoot
-from .models import ScanReport
 from .paths import external_directory, local_path
-from .util import canonical_json, digest, utc_now
+from .util import canonical_json, digest, utc_now, windows_component_is_unsafe
 
 
-def make_plan(project: str | Path, excluded: list[str] | None = None) -> dict[str, Any]:
-    return plan_from_scan(scan(project), excluded)
-
-
-def plan_from_scan(report: ScanReport, excluded: list[str] | None = None) -> dict[str, Any]:
+def make_plan(
+    project: str | Path,
+    excluded: list[str] | None = None,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    report = scan(project, progress=progress)
+    if report.errors:
+        details = "; ".join(report.errors[:3])
+        suffix = "" if len(report.errors) <= 3 else f"; and {len(report.errors) - 3} more scan error(s)"
+        raise InvalidPlan(f"Cannot create a staging plan from an incomplete scan: {details}{suffix}")
     exclude = set(excluded or [])
     candidates = [item.to_dict() for item in report.items if item.decision == "REGENERABLE" and item.path not in exclude]
     review_items = [item.to_dict() for item in report.items if item.decision != "REGENERABLE"]
@@ -77,7 +82,7 @@ def validate_plan(plan: dict[str, Any]) -> None:
         raw_path = candidate.get("path", "")
         rel = Path(raw_path)
         win_path = PureWindowsPath(raw_path)
-        if not isinstance(raw_path, str) or "\0" in raw_path or rel.is_absolute() or win_path.is_absolute() or win_path.drive or ".." in rel.parts or ".." in win_path.parts or not rel.parts or raw_path in (".", "..") or candidate.get("decision") != "REGENERABLE":
+        if not isinstance(raw_path, str) or "\0" in raw_path or rel.is_absolute() or win_path.is_absolute() or win_path.drive or ".." in rel.parts or ".." in win_path.parts or not rel.parts or raw_path in (".", "..") or (os.name == "nt" and any(windows_component_is_unsafe(part) for part in win_path.parts)) or candidate.get("decision") != "REGENERABLE":
             raise InvalidPlan("Plan contains an invalid or ineligible candidate path.")
     if not isinstance(plan["review_items"], list):
         raise InvalidPlan("Plan review items must be a list.")
@@ -87,7 +92,7 @@ def validate_plan(plan: dict[str, Any]) -> None:
         raw_path = item["path"]
         rel = Path(raw_path)
         win_path = PureWindowsPath(raw_path)
-        if "\0" in raw_path or rel.is_absolute() or win_path.is_absolute() or win_path.drive or ".." in rel.parts or ".." in win_path.parts or not rel.parts or raw_path in (".", ".."):
+        if "\0" in raw_path or rel.is_absolute() or win_path.is_absolute() or win_path.drive or ".." in rel.parts or ".." in win_path.parts or not rel.parts or raw_path in (".", "..") or (os.name == "nt" and any(windows_component_is_unsafe(part) for part in win_path.parts)):
             raise InvalidPlan("Plan contains an invalid review-item path.")
         decision = item.get("decision")
         logical_bytes = item.get("logical_bytes")
@@ -134,9 +139,9 @@ def load_plan(path: Path) -> dict[str, Any]:
     return value
 
 
-def validate_current(plan: dict[str, Any]) -> None:
+def validate_current(plan: dict[str, Any], *, progress: Callable[[str], None] | None = None) -> None:
     validate_plan(plan)
-    current = scan(plan["root"])
+    current = scan(plan["root"], progress=progress)
     if (
         current.root != plan["root"]
         or current.git_snapshot != plan["git_snapshot"]

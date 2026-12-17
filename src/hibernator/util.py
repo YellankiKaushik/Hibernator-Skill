@@ -6,7 +6,7 @@ import os
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 def canonical_json(value: Any) -> bytes:
@@ -24,6 +24,18 @@ def utc_now() -> str:
 def identity(path: Path) -> dict[str, int]:
     info = path.lstat()
     return {"device": int(info.st_dev), "inode": int(info.st_ino), "mode": int(info.st_mode), "size": int(info.st_size)}
+
+
+def windows_component_is_unsafe(part: str) -> bool:
+    """Reject ambiguous Win32 names that can alias or address device streams."""
+    if part.endswith((" ", ".")) or any(ord(char) < 32 or char in '<>:"/\\|?*' for char in part):
+        return True
+    stem = part.split(".", 1)[0].upper()
+    reserved = {"CON", "PRN", "AUX", "NUL"}
+    reserved.update(f"COM{index}" for index in range(1, 10))
+    reserved.update(f"LPT{index}" for index in range(1, 10))
+    reserved.update({"COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³"})
+    return stem in reserved
 
 
 def is_reparse_point(info: os.stat_result) -> bool:
@@ -50,19 +62,20 @@ def is_directory_nofollow(path: Path) -> bool:
     return stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not is_reparse_point(info)
 
 
-def tree_fingerprint(path: Path) -> str:
-    """Hash metadata and regular file contents using the legacy schema-2 representation."""
+def tree_observation(path: Path, *, progress: Callable[[str], None] | None = None) -> tuple[str, int]:
+    """Return a content fingerprint and logical bytes from one no-follow walk."""
     from .paths import open_observed, same_open_file
-    from .rules import protected_secret
 
     rows: list[tuple] = []
+    total = 0
     stack = [path]
-    device = path.lstat().st_dev
+    visited = 0
     while stack:
         current = stack.pop()
+        visited += 1
+        if progress and visited % 5000 == 0:
+            progress(f"Fingerprinting candidate contents: inspected {visited:,} entries so far.")
         info = current.lstat()
-        if info.st_dev != device or is_reparse_point(info) or stat.S_ISLNK(info.st_mode):
-            raise OSError("An artifact directory changed or crossed a filesystem boundary.")
         if current != path:
             rel = current.relative_to(path).as_posix()
             rows.append((rel, int(info.st_mode), int(info.st_dev), int(info.st_ino), int(info.st_size), int(info.st_mtime_ns)))
@@ -70,16 +83,18 @@ def tree_fingerprint(path: Path) -> str:
             with os.scandir(current) as entries:
                 for entry in entries:
                     child = Path(entry.path)
+                    visited += 1
+                    if progress and visited % 5000 == 0:
+                        progress(f"Fingerprinting candidate contents: inspected {visited:,} entries so far.")
                     child_info = child.lstat()
-                    if child_info.st_dev != device or protected_secret(child.name):
-                        raise OSError("An artifact entry is protected.")
                     if stat.S_ISLNK(child_info.st_mode) or is_reparse_point(child_info):
-                        raise OSError("An artifact entry became a link or reparse point.")
+                        rows.append((child.relative_to(path).as_posix(), int(child_info.st_mode), int(child_info.st_dev), int(child_info.st_ino), int(child_info.st_size), int(child_info.st_mtime_ns)))
                     elif stat.S_ISDIR(child_info.st_mode):
                         stack.append(child)
                     else:
                         file_hash = None
                         if stat.S_ISREG(child_info.st_mode):
+                            total += child_info.st_size
                             hasher = hashlib.sha256()
                             with open_observed(child, child_info) as handle:
                                 before = os.fstat(handle.fileno())
@@ -90,17 +105,35 @@ def tree_fingerprint(path: Path) -> str:
                                 raise OSError(f"File changed while fingerprinting: {child}")
                             file_hash = hasher.hexdigest()
                         rows.append((child.relative_to(path).as_posix(), int(child_info.st_mode), int(child_info.st_dev), int(child_info.st_ino), int(child_info.st_size), int(child_info.st_mtime_ns), file_hash))
+        elif stat.S_ISREG(info.st_mode):
+            total += info.st_size
     rows.sort()
-    return hashlib.sha256(canonical_json(rows)).hexdigest()
+    return hashlib.sha256(canonical_json(rows)).hexdigest(), total
 
 
-def logical_size(path: Path, *, boundary_device: int | None = None) -> int:
+def tree_fingerprint(path: Path, *, progress: Callable[[str], None] | None = None) -> str:
+    """Hash names, types, identities, sizes, and contents without following links."""
+    return tree_observation(path, progress=progress)[0]
+
+
+def logical_size(
+    path: Path,
+    *,
+    boundary_device: int | None = None,
+    exclude_top_level: set[str] | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> int:
     total = 0
+    excluded = {name.casefold() for name in (exclude_top_level or set())}
     if boundary_device is None:
         boundary_device = int(path.lstat().st_dev)
     stack = [path]
+    visited = 0
     while stack:
         current = stack.pop()
+        visited += 1
+        if progress and visited % 2000 == 0:
+            progress(f"Measuring project contents: visited {visited:,} directories so far.")
         info = current.lstat()
         if int(info.st_dev) != boundary_device:
             continue
@@ -110,6 +143,8 @@ def logical_size(path: Path, *, boundary_device: int | None = None) -> int:
             with os.scandir(current) as entries:
                 for entry in entries:
                     child = Path(entry.path)
+                    if current == path and child.name.casefold() in excluded:
+                        continue
                     child_info = child.lstat()
                     if int(child_info.st_dev) != boundary_device:
                         continue

@@ -13,7 +13,8 @@ from tests.helpers import node_fixture
 
 
 def smoke(*, module_only: bool = False) -> None:
-    assert importlib.util.find_spec("hibernator.approval") is None
+    assert importlib.util.find_spec("hibernator.approval") is not None
+    assert importlib.util.find_spec("hibernator.staging") is not None
     assert importlib.util.find_spec("hibernator.secure_remove") is None
     package_skill = Path(sys.prefix) / ".agents" / "skills" / "hibernator" / "SKILL.md"
     source_skill = Path(__file__).resolve().parents[1] / ".agents" / "skills" / "hibernator" / "SKILL.md"
@@ -61,12 +62,16 @@ def smoke(*, module_only: bool = False) -> None:
         match = run(module, "retire", "--help")
         assert match == run(installed, "retire", "--help")
         print(match, end="")
+        for command in ("stage", "status", "verify", "undo"):
+            assert run(module, command, "--help") == run(installed, command, "--help")
         report = str(reports / console_result["reports"]["json"])
         plan = str(fixture.root.parent / "plan.json")
         project_command(installed, "doctor")
         project_command(installed, "rules", "list")
         project_command(installed, "scan", "--project", root, "--format", "json")
         project_command(installed, "plan", "--project", root, "--output", plan)
+        project_command(installed, "stage", "--plan", plan, "--format", "json", expected=5)
+        project_command(installed, "status", "--project", root)
         project_command(installed, "restore", "--project", root, "--dry-run")
         project_command(installed, "report", "--retirement-file", report)
         observed = json.loads(project_command(installed, "verify", "--report", report, "--format", "json"))

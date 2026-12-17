@@ -4,10 +4,12 @@ import json
 import os
 import subprocess
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from hibernator.errors import InvalidPlan
+from hibernator.discovery import scan
 from hibernator.plans import load_plan, make_plan, plan_digest, save_plan, validate_current, validate_plan
 from tests.helpers import make_junction, node_fixture, temporary_directory
 
@@ -35,6 +37,12 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(InvalidPlan):
             make_plan(self.fixture.root, ["../outside"])
 
+    def test_incomplete_scan_cannot_produce_a_staging_plan(self):
+        incomplete = replace(scan(self.fixture.root), errors=["synthetic unreadable directory"])
+        with patch("hibernator.plans.scan", return_value=incomplete):
+            with self.assertRaisesRegex(InvalidPlan, "incomplete scan"):
+                make_plan(self.fixture.root)
+
     def test_plan_roundtrip_and_tamper_rejected(self):
         value = make_plan(self.fixture.root)
         with temporary_directory(prefix="hibernator-plan-test-") as tmp:
@@ -60,7 +68,8 @@ class PlanTests(unittest.TestCase):
             with self.subTest(destination=destination.name):
                 alias = parent / "temp-alias"
                 if os.name == "nt":
-                    self.assertTrue(make_junction(alias, destination))
+                    if not make_junction(alias, destination):
+                        self.skipTest("Windows junction creation is unavailable on this account")
                 else:
                     alias.symlink_to(destination, target_is_directory=True)
                 try:

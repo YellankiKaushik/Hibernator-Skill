@@ -1,10 +1,21 @@
 # Release gate matrix
 
-> This matrix records the earlier preview. The current owner-only boundary is permanent. See the [retirement verification record](RETIREMENT_VALIDATION.md) for this revision and its publication status.
+> **Historical baseline:** the matrix below records the 0.1.0 read-only preview revision and November 2026 CI runs. It does not validate the later 0.2.0 staging/undo implementation. See `docs/TESTING.md` and the current changelog entry for this revision's actual evidence; do not carry baseline test results forward as staging validation.
+
+## Current 0.2.0 implementation evidence (through 2026-12-18)
+
+- The final local Windows/Python 3.13.14 publication check ran 145 tests: 132 passed and 13 skipped. Compilation and fresh wheel installation/smoke checks passed. Skipped platform-specific cases remain unverified; see [testing](TESTING.md).
+- A separate live Codex Skill session completed scan, exact-plan approval, staging, verify, status, review-folder exclusion, undo, post-undo verification, and restore preview on a disposable synthetic Git project. Six candidates totaling 23,427,237 logical bytes were staged and restored. Eleven tracked-file hashes and six protected local-file hashes matched; Git HEAD, index, staged diff, and status matched. Staging reclaimed zero bytes and no files were automatically deleted.
+- The installed 0.2.0 CLI and canonical user Skill passed the separate synthetic Codex acceptance. A fresh wheel, console command, and packaged Skill smoke test also passed locally; [testing](TESTING.md) records the exact scope.
+- Synthetic lifecycle and scan-only benchmark measurements are recorded in [benchmarks](../benchmarks/RESULTS.md). They use generated projects; no personal project was measured.
+- The final [publication CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218) passed 18/18 jobs on implementation commit `373b3af`: all 15 Windows, Ubuntu, and macOS 15 Intel × Python 3.10–3.14 unit/package jobs, plus three OS-specific adversarial-fixture jobs. The unit/package jobs built and installed the wheel, exercised the installed CLI, and verified the packaged Skill.
+- The initial `macos-latest` Apple silicon job could not acquire a hosted runner and was canceled after remaining queued. The final matrix uses documented macOS 15 Intel runners; Apple silicon is not covered by this run.
+- First personal-project acceptance remains pending. Gemini CLI, Antigravity, Claude Code, Cursor, and other agent-host runtimes remain unverified. Windows link/junction privilege cases, ACL-denial, real second-volume, network filesystem, hostile-writer race, and power-loss durability cases remain unverified; see [testing](TESTING.md) and [security review gates](SECURITY_REVIEW_GATE.md).
+- No personal project was staged, and no production deletion, GitHub release tag, or package-registry release has occurred.
 
 The consolidated implementation commit `b43430893d890183498a85c49c85d47bc642a998` passed [GitHub Actions run #13](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/43848601766) (2026-11-16): **18/18 jobs passed**—15 Windows/Ubuntu/macOS × Python 3.10–3.14 unit/package jobs plus 3 OS adversarial fixture jobs. Every unit job ran 78 tests; each adversarial job ran 47. Linux/macOS unit jobs each skipped four Windows-junction cases; Windows unit jobs each skipped four junction cases plus the POSIX-only directory-fsync case. All three adversarial jobs skipped three Windows-junction cases. These remain unverified, not passes. Wheel builds, fresh environment installs, installed CLI checks, and packaged Agent Skill verification completed in the matrix. The subsequent documentation/branch-state commit `9797f70e90569b5fc6ac28ae9b6f4559318416a5` passed [run #14](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/43849418766), also **18/18 jobs passed**.
 
-| ID | Gate | Current evidence | Status | Requirement to close |
+| ID | Gate | Historical baseline evidence | Status at baseline | Requirement at baseline |
 |---|---|---|---|---|
 | G-01 | Source and feature history | All eight remote C-01 through C-08 branch heads were verified as ancestors of `main` before deletion. GitHub now lists only `main`; no unrelated branches were present. | COMPLETE | All eight authorized obsolete branches were safely removed after green CI; remote inventory contains only `main`. |
 | G-02 | Cross-platform unit suite | Final `main` run #13 passed all 15 OS/Python jobs, each running 78 tests. Linux/macOS jobs skipped four Windows-junction cases each; Windows jobs skipped four junction cases plus POSIX directory fsync. | PARTIAL | Windows junction/reparse fixture cases remain skipped on the hosted runner; verify on a host where junction creation is permitted. |
@@ -13,7 +24,7 @@ The consolidated implementation commit `b43430893d890183498a85c49c85d47bc642a998
 | G-05 | Linux and macOS behavior | All ten Linux/macOS runtime jobs and both Unix adversarial-fixture jobs passed, including synthetic POSIX descriptor-relative prototype tests. | PASSED FOR FIXTURES | Real supported filesystem evidence and independent review remain missing. |
 | G-06 | Wheel contents | Wheel built and installed in every runtime job; the packaged skill file and license metadata were verified. | PASSED ON MAIN | |
 | G-07 | Console command | Installed `hibernator --help` passed in all 15 runtime jobs. | PASSED ON MAIN | |
-| G-08 | Production deletion | `apply_production()` refuses; `secure_remove.py` is an unwired, POSIX test-fixture prototype. Root relocation and same-device bind-mount detection remain unresolved; Windows deletion is unsupported. | BLOCKED | Resolve platform design, implement supported backends, and obtain independent review of exact code. |
+| G-08 | Production deletion | `apply_production()` refuses; the POSIX `secure_remove.py` prototype is limited to registered synthetic fixtures. Root relocation and same-device bind-mount detection remain unresolved; Windows deletion is unsupported. | BLOCKED AT 0.1 BASELINE | Resolve platform design, implement supported backends, and obtain independent review of exact code. The 0.2.0 product policy supersedes this gate: permanent deletion is not a product feature. |
 | G-09 | Direct human approval | Exact-digest interactive approval/refusal behavior is tested, but terminal input does not prove a human supplied it. | BLOCKED | Define and independently review an enforceable direct human approval boundary. |
 | G-10 | Filesystem escape barriers | POSIX synthetic tests passed for symlinks, hard links, stale plans, mocked cross-device entries, replay, and external sentinels. Windows junctions were skipped; actual and same-device bind mounts were not exercised. | PARTIAL | Test real mount/junction/reparse scenarios on every supported OS/filesystem without relevant skips. |
 | G-11 | Journal durability and interruption | POSIX tests verified file and parent-directory `fsync`; synthetic interruption/report tests passed. Windows skips the directory-fsync test; Windows deletion has no backend. | PARTIAL | Review and validate crash behavior on each supported filesystem. |
@@ -25,7 +36,7 @@ The consolidated implementation commit `b43430893d890183498a85c49c85d47bc642a998
 | G-17 | Restore workflow | Read-only restore preview and monorepo guidance cover nested projects, lockfiles, and working-directory selection. | PASSED FOR PREVIEW | Keep restore preview non-mutating. |
 | G-18 | Independent filesystem-security review | No independent review of the fixture-only prototype has been completed. | NOT PERFORMED | Obtain written review evidence for the exact proposed production implementation and supported filesystems. |
 
-## Recommendation
+## Historical recommendation (0.1.0 preview, November 2026)
 
 **PREVIEW: GO for hands-on user acceptance testing.** Final `main` CI run #13 passed 18/18 jobs. Junction cases remain unverified as listed above. No formal release, tag, or package publication is authorized by this readiness statement; owner UAT comes first.
 

@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from hibernator.errors import ApplyRefused, InvalidPlan
 from hibernator.plans import make_plan
-from tests.cleaner_fixture import _unregister_test_owned_root
 from tests.secure_remove_fixture import UnsupportedDeletionPlatform, _preflight, remove_test_fixture_candidate
+from tests.fixture_deletion import _unregister_test_owned_root
 from tests.helpers import node_fixture
 
 
