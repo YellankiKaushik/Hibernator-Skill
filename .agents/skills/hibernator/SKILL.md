@@ -7,6 +7,12 @@ description: Inspect one local software project, explain verified regenerable ar
 
 Use the installed Hibernator CLI as the only source of filesystem classifications and candidate paths. AI reasoning may explain project context but never overrides a failed deterministic check. Do not read, quote, or send secret contents.
 
+## Starting from GitHub or a missing installation
+
+- A GitHub link supplies instructions. It does not install the Skill or CLI or grant access to local files. If Skill discovery fails, read this file directly from GitHub or install the canonical Skill using the [installation guide](https://github.com/YellankiKaushik/Hibernator-Skill/blob/main/docs/INSTALLATION.md).
+- If the CLI is missing or doctor cannot identify the intended installation, stop and point the owner to the installation guide. If local terminal access is unavailable, give the owner the CLI instructions to run locally.
+- If the workspace is a synced mirror, a non-Git folder, or a subdirectory rather than the selected Git root, stop and ask for the exact local Git root. Never substitute a different checkout. If local scan or plan fails, report the error and stop before staging.
+
 ## Workflow
 
 1. Confirm the exact local project root with the owner. Do not choose a broader parent or a different project. Never use the Hibernator development checkout as the target. Scanning and planning are read-only with respect to the selected project.

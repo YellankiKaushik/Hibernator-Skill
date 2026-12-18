@@ -104,16 +104,21 @@ class RetirementTests(unittest.TestCase):
             handle.write(b'\n[include]\n  path = ../../sentinel\n[filter "malicious"]\n  process = forbidden\n')
         before = self.snapshot()
         run = subprocess.run
-        with patch.dict(os.environ, {"GIT_DIR": str(self.root.parent / "elsewhere"),
-                                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.fsmonitor",
-                                     "GIT_CONFIG_VALUE_0": "forbidden"}), patch("hibernator.git_state.subprocess.run", wraps=run) as git:
+        injected = {
+            "GIT_DIR": str(self.root.parent / "elsewhere"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.fsmonitor",
+            "GIT_CONFIG_VALUE_0": "forbidden",
+        }
+        # Restoring os.environ on Windows drops inherited empty values from child processes.
+        with patch("hibernator.git_state.os", wraps=os, devnull=os.devnull, environ={**os.environ, **injected}), \
+                patch("hibernator.git_state.subprocess.run", wraps=run) as git:
             code, summary, progress = self.invoke()
         self.assertEqual(1, git.call_count)
         args, options = git.call_args
         self.assertIn("--no-includes", args[0])
         self.assertFalse(options["shell"])
-        self.assertNotIn("GIT_DIR", options["env"])
-        self.assertNotIn("GIT_CONFIG_COUNT", options["env"])
+        self.assertTrue(injected.keys().isdisjoint(options["env"]))
         self.assertIn(code, (2, 3))
         self.assertFalse(summary.get("candidates"))
         self.assertEqual(before, self.snapshot())

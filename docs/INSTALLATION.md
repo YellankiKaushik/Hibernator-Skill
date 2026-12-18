@@ -57,7 +57,7 @@ Official references: [Codex](https://developers.openai.com/codex/skills/), [Anti
 
 ## Linux and macOS
 
-These instructions do not establish runtime support; the revised workflow has only been exercised locally on Windows.
+GitHub Actions exercises installation and synthetic staging tests on Ubuntu and macOS 15 Intel. The live agent acceptance used Windows. See [testing](TESTING.md) for the validated matrix and remaining platform limits.
 
 ```sh
 python3 -m venv ~/.local/opt/hibernator
