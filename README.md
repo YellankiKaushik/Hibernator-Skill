@@ -145,6 +145,10 @@ Open Codex Desktop and select or mention **hibernator** from Skills; you can als
 
 For Claude Code, Gemini CLI and Antigravity, install the canonical skill under their documented user path or use the shared `~/.agents/skills/` location where supported. Copy only the skill folder, not the Hibernator source repository.
 
+### Start from a GitHub link
+
+Open the target project locally in your agent and supply the [canonical Skill URL](https://raw.githubusercontent.com/YellankiKaushik/Hibernator-Skill/main/.agents/skills/hibernator/SKILL.md) or this repository URL. The agent can read the instructions directly. Install the CLI separately and make its executable available in the local terminal. If the host only sees a cloud workspace or a synced mirror, run the CLI in your own terminal against the exact local Git root. When the host cannot present the interactive staging prompt, run the exact stage command yourself.
+
 ### Manual prompt for terminal-capable agents
 
 ```text

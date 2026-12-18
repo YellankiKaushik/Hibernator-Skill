@@ -16,6 +16,8 @@ Changes for each unreleased version are recorded here. No GitHub Release, tag, o
 - Final local publication validation on 2026-12-18 ran 145 tests on Windows/Python 3.13.14: 132 passed and 13 skipped. Python compilation and fresh wheel installation/smoke checks passed, including safe refusal when staging approval input ends. The publication CI run passed all 18 jobs across Windows, Ubuntu, and macOS 15 Intel with Python 3.10–3.14; details and runner limitations are in `docs/RELEASE_GATE_MATRIX.md`.
 - No personal project was staged; personal-project acceptance and other agent-host runtime tests remain pending. No GitHub Release, tag, or PyPI publication has been created.
 
+- Documented starting from a GitHub link and how to proceed when the Skill, CLI, local Git root, or terminal access is unavailable.
+
 ## Historical — 0.1.0
 
 - Consolidated C-01 through C-08 development into the existing implementation, preserving its commit history.

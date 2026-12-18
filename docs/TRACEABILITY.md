@@ -11,7 +11,7 @@
 | FR-024–029; AC/TEST-024–029 | isolated synthetic cleanup, durable fixture journal, revalidation | Synthetic-only destructive tests passed; interruption and failed-removal reports mark candidate outcome unknown; production cleanup remains disabled |
 | FR-030–034; AC/TEST-030–034 | scan JSON/text with default redaction, saved scan, apply status report, report ID/file lookup, exit codes | CLI/report tests passed; apply records refusal only and changes no project files |
 | FR-035–038; AC/TEST-035–038 | Node/Python restore preview only | Preview tests passed; no installer execution |
-| FR-039–044; AC/TEST-039–044 | standalone CLI and shared Agent Skill | CLI and metadata tests passed; current Codex session surfaced the workspace skill; host invocation not smoke-tested; Gemini/Antigravity not tested |
-| FR-045–051; AC/TEST-045–051 | README, CLI, usage examples, FAQ, contributing, SECURITY, security review gate, release gate matrix, changelog, CI config, traceability | Docs/workflow inspected; audit confirmed tests/smoke, Actions not run; wheel build blocked by unavailable PyPI; license awaits owner |
+| FR-039–044; AC/TEST-039–044 | standalone CLI and shared Agent Skill | CLI and metadata tests passed; separate-session Codex synthetic stage, verify and undo passed; other host runtimes unverified |
+| FR-045–051; AC/TEST-045–051 | README, CLI, usage examples, FAQ, contributing, SECURITY, security review gate, release gate matrix, changelog, CI config, traceability | Docs and workflow published; CI, wheel and installed CLI checks passed; MIT license included |
 
 High-risk tests still needed include repeated race injection, Windows junction and hard-link behavior on a host permitting creation, mount behavior, power-loss handling, permission-denied paths, filesystem-specific free-space behavior, test-harness escape adversaries, and an independent security review.
