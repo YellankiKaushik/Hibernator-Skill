@@ -20,9 +20,9 @@ flowchart LR
 ## Components
 
 - `git_state` reads the selected Git root, tracked index, HEAD, and worktree status. `HIBERNATOR_REVIEW` is excluded from later inventory/status traversal; tracked Git index and diff observations remain checked.
-- `discovery` validates the project root, inventories candidate directories and technology markers in one pass, and excludes review folders and nested Git boundaries. Candidate safety is checked without following links; eligible candidates have their logical size and streamed content fingerprint computed in one combined pass.
+- `discovery` validates the project root, inventories candidate directories, individual `.pyc` files, and technology markers, and excludes review folders and nested Git boundaries. File-level bytecode candidates require a recognized cache name, an exact regular adjacent source file, single-link bytecode, and captured file/source/parent evidence. Mixed `__pycache__` folders are never selected as a whole.
 - `rules` contains positive-evidence rules for Node dependencies, Python environments, bytecode and pytest caches, Next.js cache, and Vite cache.
-- `plans` binds a saved exact candidate set to root identity, Git observations, rule version, classifications, candidate identities, and fingerprints. Relevant changes make a plan stale.
+- `plans` binds a saved exact candidate set to root identity, Git observations, rule version, classifications, typed candidates, identities, and fingerprints. Relevant changes make a plan stale; file plans also bind source evidence and parent identities.
 - `approval` prints the exact project, candidates, warnings and fingerprint, and requires direct terminal input.
 - `staging` validates again after approval, creates a unique review run, journals every move outside the project, uses no-overwrite same-volume renames, and records rollback outcomes.
 - `status` summarizes durable transactions without hashing large payloads. `verify` checks staged identity and content fingerprints. `undo` restores without overwriting and leaves a journal for interrupted or partial recovery.
@@ -34,7 +34,7 @@ flowchart LR
 
 The run folder and recovery record have independent lifetimes. Staged content is under `PROJECT_ROOT/HIBERNATOR_REVIEW/<run-id>/...`; the private transaction JSON is stored outside both the project and that folder. The journal is flushed before and after each candidate move and records original/staged relative paths, identities, fingerprints, classifications, reasons, sizes, state, and recovery directions.
 
-Each directory rename is atomic on supported same-volume filesystems; the sequence across multiple candidates is not an atomic transaction. A crash between the move and its final journal update leaves a `MOVING` entry that `status`, `verify`, or `undo` can inspect. Undo refuses destination collisions and will not overwrite any existing path.
+Each selected directory or file rename is atomic on supported same-volume filesystems; the sequence across multiple candidates is not an atomic transaction. A crash between the move and its final journal update leaves a `MOVING` entry that `status`, `verify`, or `undo` can inspect. Undo refuses destination collisions and will not overwrite any existing path.
 
 ## Boundaries and limitations
 
