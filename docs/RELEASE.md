@@ -1,18 +1,20 @@
 # Release checklist
 
-Version 0.2.0 implements reversible, exact-plan staging and undo. Use current test and release-gate records rather than historical preview-only CI. The live Codex acceptance on a disposable synthetic project passed; first personal-project acceptance remains pending. No GitHub Release, tag, or PyPI package is part of this publication.
+The local `0.3.0a1` preview candidate adds reversible file-level Python bytecode staging to the prior exact-plan workflow. It has no GitHub tag, GitHub Release, or PyPI publication. Production deletion remains disabled. The owner's disposable synthetic stage/undo acceptance is reported complete; a fresh Codex Desktop invocation, cross-platform CI for this revision, and independent filesystem-security review remain unverified or incomplete.
 
 ## Before considering a release
 
-- [x] Run the final local synthetic fixture suite (145 tests: 132 passed, 13 skipped); record platform-specific skips as unverified.
-- [x] Build/install checks, CLI startup, and packaged Skill verification passed in a fresh local wheel environment; see the testing record.
-- [x] Complete a separate-session Codex Skill runtime test on a synthetic project, including exact-plan approval, staging, verification, undo, and protected-file comparisons.
-- [x] Run the updated Windows, Ubuntu, and macOS 15 Intel × Python 3.10–3.14 GitHub Actions matrix; all 18 jobs passed in [run 50134508218](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218).
+- [x] Run the complete local automated suite and packaging smoke on the `0.3.0a1` source; record actual counts and skipped tests in `docs/TESTING.md`.
+- [x] Build and install a sanitized wheel from this exact source into a new isolated environment; compare installed module and Skill hashes.
+- [ ] Verify a fresh Codex Desktop session discovers the current user Skill and invokes the isolated CLI. Previous Codex CLI attempts were blocked by the Windows app runtime provisioning service before CLI commands ran.
+- [x] Record the owner's direct PowerShell approval, stage, verify, undo, and post-undo verification on a disposable synthetic project. See `docs/TESTING.md`; the fixture was not altered during this follow-up.
+- [ ] Run the full Windows, Linux, and macOS matrix on the exact pushed preview branch. Historical run 50134508218 validates only its recorded commit.
 - Record relevant skips as unverified, especially Windows junction/reparse behavior.
-- Review staging/undo behavior on each intended filesystem and obtain independent review of the exact supported threat model.
-- [x] Complete end-to-end owner acceptance on the disposable synthetic project.
-- [ ] Complete first personal-project acceptance; do not treat synthetic acceptance as evidence for a personal project.
-- Confirm the README, Skill, CLI, dependency support matrix, safety model, recovery guide, and changelog match the measured behavior.
-- [x] Owner authorized feature branch publication, pull request, and merge after successful CI.
+- Obtain independent filesystem-security review for the exact supported threat model; this remains open.
+- [ ] If desired later, separately conduct a carefully chosen personal-project evaluation; synthetic acceptance is not evidence for personal-project behavior.
+- [x] Confirm the README, Skill, CLI, dependency support matrix, safety model, recovery guide, and changelog match the measured behavior.
+- Historical C-01 through C-08 publication and merge are recorded in the prior release evidence; no GitHub operation was performed for this local follow-up.
+
+This local preview branch has not run in GitHub Actions. The earlier 18/18 CI run validates the previously committed baseline only. Production deletion remains disabled; the preview changes do not enable it. A successful local preview validation does not substitute for the post-push Actions matrix or independent filesystem review.
 
 Permanent deletion remains unavailable, regardless of release status. The owner alone decides and performs final deletion.
