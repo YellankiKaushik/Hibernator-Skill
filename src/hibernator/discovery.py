@@ -7,6 +7,7 @@ import json
 import base64
 import csv
 import hashlib
+import importlib.util
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
@@ -25,6 +26,7 @@ USER_DIR_NAMES = {"uploads", "datasets", "dataset", "models", "model", "data", "
 SOURCE_DIRS = {"src", "source", "app", "tests", "test", "docs", "scripts"}
 SKIP_SCAN = {".git", ".hg", ".svn"}
 REVIEW_DIRECTORY = "hibernator_review"
+MAX_CACHE_ENTRIES = 100_000
 
 
 def canonical_root(value: str | os.PathLike[str]) -> Path:
@@ -529,6 +531,152 @@ def _walk_dirs(root: Path, progress: Callable[[str], None] | None = None, techno
         dirs[:] = descend
 
 
+def _inside_any(path: Path, parents: list[Path]) -> bool:
+    return any(path == parent or path.is_relative_to(parent) for parent in parents)
+
+
+def _cache_container_item(cache: Path, root: Path) -> Item:
+    relative = cache.relative_to(root).as_posix()
+    return Item(
+        relative,
+        "cache-container",
+        "REVIEW",
+        0,
+        "The __pycache__ directory is not staged as a whole; individual bytecode files are assessed separately and every other entry is preserved.",
+        restore_hint="Python can recreate matching bytecode from its source files.",
+    )
+
+
+def _preserved_cache_entry(path: Path, root: Path, info: os.stat_result) -> Item:
+    relative = path.relative_to(root).as_posix()
+    if stat.S_ISLNK(info.st_mode) or is_reparse_point(info) or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
+        return Item(relative, "local-content", "BLOCKED", 0, "Linked or unsupported cache content is preserved.")
+    if stat.S_ISDIR(info.st_mode):
+        return Item(relative, "local-content", "REVIEW", 0, "Nested cache directories are not inspected as Python bytecode candidates and are preserved.")
+    if info.st_nlink > 1:
+        return Item(relative, "local-content", "BLOCKED", info.st_size, "Hard-linked cache content is preserved.")
+    from .rules import protected_secret
+
+    if protected_secret(path.name):
+        return Item(relative, "local-data", "KEEP", info.st_size, "Secret-like cache content is protected.")
+    if path.name.casefold() in {"requirements.txt", "pyproject.toml", "setup.py", "setup.cfg"} or path.suffix.casefold() in {".py", ".pyi", ".toml", ".cfg", ".ini"}:
+        return Item(relative, "source", "KEEP", info.st_size, "Source or project configuration is preserved.")
+    if path.suffix.casefold() in DATA_SUFFIXES:
+        return Item(relative, "local-data", "REVIEW", info.st_size, "Local data or a downloaded file has no verified recovery source.")
+    return Item(relative, "local-content", "REVIEW", info.st_size, "Unknown cache-folder content is preserved by default.")
+
+
+def _bytecode_items(
+    root: Path,
+    git: GitState,
+    cache_directories: list[Path],
+    directory_candidates: list[Path],
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> list[Item]:
+    """Return file-level candidates only for standard pyc names with exact source evidence."""
+    root_device = int(root.lstat().st_dev)
+    result: list[Item] = []
+    for cache in cache_directories:
+        if cache.name != "__pycache__" or _inside_any(cache, directory_candidates):
+            continue
+        try:
+            cache_info = cache.lstat()
+            if not stat.S_ISDIR(cache_info.st_mode) or stat.S_ISLNK(cache_info.st_mode) or is_reparse_point(cache_info):
+                continue
+            if int(cache_info.st_dev) != root_device:
+                result.append(Item(cache.relative_to(root).as_posix(), "cache-container", "BLOCKED", 0, "The cache folder crosses a filesystem boundary and was not inspected."))
+                continue
+            with os.scandir(cache) as entries:
+                children = []
+                for entry in entries:
+                    if len(children) >= MAX_CACHE_ENTRIES:
+                        children = None
+                        break
+                    children.append(Path(entry.path))
+        except OSError:
+            result.append(Item(cache.relative_to(root).as_posix(), "cache-container", "BLOCKED", 0, "The cache folder could not be inspected completely; it was preserved."))
+            continue
+
+        if children is None:
+            result.append(Item(cache.relative_to(root).as_posix(), "cache-container", "BLOCKED", 0, "The cache folder exceeded the per-directory inspection limit; no entries were selected."))
+            continue
+
+        result.append(_cache_container_item(cache, root))
+        for path in children:
+            try:
+                info = path.lstat()
+            except OSError:
+                result.append(Item(path.relative_to(root).as_posix(), "local-content", "BLOCKED", 0, "Cache entry could not be inspected; it was preserved."))
+                continue
+            if path.suffix.casefold() != ".pyc":
+                result.append(_preserved_cache_entry(path, root, info))
+                continue
+
+            relative = path.relative_to(root).as_posix()
+            reason = None
+            source_path: Path | None = None
+            if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or is_reparse_point(info):
+                reason = "Bytecode entry is linked or not a regular file; it is preserved."
+            elif int(info.st_dev) != root_device or int(cache_info.st_dev) != root_device:
+                reason = "Bytecode entry crosses a filesystem boundary; it is preserved."
+            elif info.st_nlink != 1:
+                reason = "Hard-linked bytecode is preserved."
+            elif git.protects(relative):
+                reason = "Git-tracked or staged bytecode is protected."
+            else:
+                try:
+                    source_path = Path(importlib.util.source_from_cache(str(path)))
+                except (ValueError, NotImplementedError):
+                    reason = "Bytecode filename does not follow a recognized PEP 3147/488 cache form."
+                if reason is None and (source_path.parent != cache.parent or source_path.suffix != ".py"):
+                    reason = "Bytecode does not map to an exact adjacent .py source file."
+                if reason is None:
+                    try:
+                        source_info = source_path.lstat()
+                    except OSError:
+                        reason = "The exact adjacent .py source is missing or cannot be inspected."
+                    else:
+                        if not stat.S_ISREG(source_info.st_mode) or stat.S_ISLNK(source_info.st_mode) or is_reparse_point(source_info):
+                            reason = "The exact adjacent .py source is linked or not a regular file."
+                        elif int(source_info.st_dev) != root_device:
+                            reason = "The exact adjacent .py source crosses a filesystem boundary."
+
+            if reason:
+                decision = "KEEP" if "tracked" in reason.casefold() else "BLOCKED"
+                result.append(Item(relative, "cache-file", decision, info.st_size if stat.S_ISREG(info.st_mode) else 0, reason, "python-bytecode-file-v1"))
+                continue
+
+            try:
+                source_digest, _ = tree_observation(source_path, progress=progress)
+                candidate_digest, size = tree_observation(path, progress=progress)
+                item_identity = identity(path)
+                evidence = {
+                    "path": source_path.relative_to(root).as_posix(),
+                    "identity": identity(source_path),
+                    "parent_identity": {"device": int(source_path.parent.lstat().st_dev), "inode": int(source_path.parent.lstat().st_ino)},
+                    "tree_digest": source_digest,
+                }
+            except (OSError, ValueError):
+                result.append(Item(relative, "cache-file", "BLOCKED", info.st_size, "Bytecode or source changed during observation; both are preserved.", "python-bytecode-file-v1"))
+                continue
+            result.append(Item(
+                relative,
+                "cache-file",
+                "REGENERABLE",
+                size,
+                "Recognized PEP 3147/488 bytecode with a regular, exact adjacent .py source; only this file is eligible and other cache entries remain untouched.",
+                "python-bytecode-file-v1",
+                "Python can regenerate this bytecode file from the preserved adjacent source.",
+                identity=item_identity,
+                tree_digest=candidate_digest,
+                item_type="file",
+                source_evidence=evidence,
+                parent_identity={"device": int(cache_info.st_dev), "inode": int(cache_info.st_ino)},
+            ))
+    return result
+
+
 def scan(project: str | os.PathLike[str], *, progress: Callable[[str], None] | None = None) -> ScanReport:
     root = canonical_root(project)
     git = read_git_state(root)
@@ -545,7 +693,10 @@ def scan(project: str | os.PathLike[str], *, progress: Callable[[str], None] | N
     items: list[Item] = []
     candidate_roots: list[Path] = []
     candidates = []
+    cache_directories: list[Path] = []
     for path in _walk_dirs(root, progress=progress, technologies=tech_found):
+        if path.name == "__pycache__":
+            cache_directories.append(path)
         rule, missing = rule_for(path, root)
         if rule:
             candidates.append((path, rule))
@@ -590,6 +741,12 @@ def scan(project: str | os.PathLike[str], *, progress: Callable[[str], None] | N
                 reason = "Valid pyvenv.cfg and interpreter layout; installed wheel RECORD hashes match where provided; no editable or external local dependency was detected."
             items.append(Item(rel, rule["kind"], decision, size, reason, rule["id"], rule["restore"], warnings=warnings, identity=item_id, tree_digest=tree_hash))
 
+    bytecode_items = _bytecode_items(root, git, cache_directories, candidate_roots, progress=progress)
+    for item in bytecode_items:
+        items.append(item)
+        if item.decision == "REGENERABLE":
+            candidate_roots.append(root / item.path)
+
     # Explicitly surface top-level unknowns and local data without traversing links.
     for child in root.iterdir():
         if child.name in SKIP_SCAN or any(parent == child or parent in child.parents for parent in candidate_roots):
@@ -615,5 +772,5 @@ def scan(project: str | os.PathLike[str], *, progress: Callable[[str], None] | N
 
     if identity(root) != root_identity:
         raise ScanFailure("Project root identity changed during scan; no result is trusted.")
-    items.sort(key=lambda item: item.path.casefold())
+    items.sort(key=lambda item: (item.path.casefold(), item.path))
     return ScanReport("1", str(root), str(git.root), utc_now(), tech, total, "logical bytes (file lengths; links not followed)", git.snapshot, git.tracked_snapshot, items)

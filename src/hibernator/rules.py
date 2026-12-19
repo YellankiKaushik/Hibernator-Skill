@@ -15,7 +15,7 @@ from .util import is_regular_nofollow, is_reparse_point
 
 RULES = [
     {"id": "python-venv-v1", "paths": [".venv", "venv"], "kind": "dependency", "context": ["pyproject.toml", "requirements.txt", "Pipfile", "setup.py"], "restore": "Create a virtual environment, then install from the preserved project manifest."},
-    {"id": "python-bytecode-v1", "paths": ["__pycache__"], "kind": "cache", "context": ["*.py"], "restore": "Python recreates bytecode when the project runs."},
+    {"id": "python-bytecode-file-v1", "paths": ["__pycache__/*.pyc"], "kind": "cache-file", "context": ["matching adjacent source .py"], "restore": "Python recreates this individual bytecode file from its matching source file when the project runs."},
     {"id": "node-dependencies-v1", "paths": ["node_modules"], "kind": "dependency", "requires": ["package.json"], "context": ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"], "restore": "Use the preserved package manager lockfile (for example npm ci, yarn install --immutable, or pnpm install --frozen-lockfile)."},
     {"id": "next-cache-v1", "paths": [".next/cache"], "kind": "cache", "context": ["next.config.js", "next.config.mjs", "next.config.ts", "package.json:next"], "restore": "Next.js recreates this build cache."},
     {"id": "vite-cache-v1", "paths": ["node_modules/.vite"], "kind": "cache", "context": ["vite.config.js", "vite.config.ts", "package.json:vite"], "restore": "Vite recreates its dependency optimization cache."},

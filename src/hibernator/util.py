@@ -76,6 +76,18 @@ def tree_observation(path: Path, *, progress: Callable[[str], None] | None = Non
         if progress and visited % 5000 == 0:
             progress(f"Fingerprinting candidate contents: inspected {visited:,} entries so far.")
         info = current.lstat()
+        if current == path and stat.S_ISREG(info.st_mode):
+            total += info.st_size
+            hasher = hashlib.sha256()
+            with open_observed(current, info) as handle:
+                before = os.fstat(handle.fileno())
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    hasher.update(chunk)
+                after = os.fstat(handle.fileno())
+            if not same_open_file(before, after):
+                raise OSError(f"File changed while fingerprinting: {current}")
+            rows.append(("", int(info.st_mode), int(info.st_dev), int(info.st_ino), int(info.st_size),
+                         int(info.st_mtime_ns), hasher.hexdigest()))
         if current != path:
             rel = current.relative_to(path).as_posix()
             rows.append((rel, int(info.st_mode), int(info.st_dev), int(info.st_ino), int(info.st_size), int(info.st_mtime_ns)))
@@ -105,8 +117,6 @@ def tree_observation(path: Path, *, progress: Callable[[str], None] | None = Non
                                 raise OSError(f"File changed while fingerprinting: {child}")
                             file_hash = hasher.hexdigest()
                         rows.append((child.relative_to(path).as_posix(), int(child_info.st_mode), int(child_info.st_dev), int(child_info.st_ino), int(child_info.st_size), int(child_info.st_mtime_ns), file_hash))
-        elif stat.S_ISREG(info.st_mode):
-            total += info.st_size
     rows.sort()
     return hashlib.sha256(canonical_json(rows)).hexdigest(), total
 

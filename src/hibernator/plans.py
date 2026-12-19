@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import importlib.util
 import stat
 import tempfile
 import uuid
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable
 
 from . import PLAN_SCHEMA_VERSION, RULE_PACK_VERSION
@@ -84,6 +86,40 @@ def validate_plan(plan: dict[str, Any]) -> None:
         win_path = PureWindowsPath(raw_path)
         if not isinstance(raw_path, str) or "\0" in raw_path or rel.is_absolute() or win_path.is_absolute() or win_path.drive or ".." in rel.parts or ".." in win_path.parts or not rel.parts or raw_path in (".", "..") or (os.name == "nt" and any(windows_component_is_unsafe(part) for part in win_path.parts)) or candidate.get("decision") != "REGENERABLE":
             raise InvalidPlan("Plan contains an invalid or ineligible candidate path.")
+        item_type = candidate.get("item_type", "directory")
+        if not isinstance(item_type, str) or item_type not in {"directory", "file"}:
+            raise InvalidPlan("Plan candidate has an unsupported filesystem entry type.")
+        identity = candidate.get("identity")
+        if not isinstance(identity, dict) or any(type(identity.get(key)) is not int or identity[key] < 0 for key in ("device", "inode", "mode", "size")):
+            raise InvalidPlan("Plan candidate identity observation is malformed.")
+        if type(candidate.get("logical_bytes")) is not int or candidate["logical_bytes"] < 0:
+            raise InvalidPlan("Plan candidate size is malformed.")
+        if not isinstance(candidate.get("tree_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", candidate["tree_digest"]):
+            raise InvalidPlan("Plan candidate content fingerprint is malformed.")
+        if item_type == "file":
+            if candidate.get("rule_id") != "python-bytecode-file-v1":
+                raise InvalidPlan("Only verified Python bytecode files may use file-level staging.")
+            evidence = candidate.get("source_evidence")
+            if not isinstance(evidence, dict) or not isinstance(evidence.get("path"), str):
+                raise InvalidPlan("File candidate is missing its adjacent source evidence.")
+            source_rel = PurePosixPath(evidence["path"])
+            try:
+                cache_path = Path(*PurePosixPath(raw_path).parts)
+                expected_source = Path(importlib.util.source_from_cache(str(cache_path))).as_posix()
+            except (ValueError, NotImplementedError):
+                raise InvalidPlan("File candidate path is not a recognized Python bytecode cache path.")
+            if evidence["path"] != expected_source or source_rel.is_absolute() or ".." in source_rel.parts:
+                raise InvalidPlan("File candidate source evidence does not match its bytecode filename.")
+            source_identity = evidence.get("identity")
+            if not isinstance(source_identity, dict) or any(type(source_identity.get(key)) is not int or source_identity[key] < 0 for key in ("device", "inode", "mode", "size")):
+                raise InvalidPlan("File candidate source identity is malformed.")
+            for observation, label in ((candidate.get("parent_identity"), "candidate parent"), (evidence.get("parent_identity"), "source parent")):
+                if not isinstance(observation, dict) or any(type(observation.get(key)) is not int or observation[key] < 0 for key in ("device", "inode")):
+                    raise InvalidPlan(f"File candidate {label} identity is malformed.")
+            if not isinstance(evidence.get("tree_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", evidence["tree_digest"]):
+                raise InvalidPlan("File candidate source fingerprint is malformed.")
+        elif "source_evidence" in candidate or "parent_identity" in candidate:
+            raise InvalidPlan("Directory candidate cannot contain file source evidence.")
     if not isinstance(plan["review_items"], list):
         raise InvalidPlan("Plan review items must be a list.")
     for item in plan["review_items"]:
@@ -172,5 +208,13 @@ def validate_candidate_current(plan: dict[str, Any], candidate: dict[str, Any]) 
 
 
 def _validate_candidate_item(candidate: dict[str, Any], item) -> None:
-    if not item or item.decision != "REGENERABLE" or item.tree_digest != candidate.get("tree_digest") or item.identity != candidate.get("identity"):
+    if (
+        not item
+        or item.decision != "REGENERABLE"
+        or item.tree_digest != candidate.get("tree_digest")
+        or item.identity != candidate.get("identity")
+        or (candidate.get("item_type", "directory") != (item.item_type or "directory"))
+        or item.source_evidence != candidate.get("source_evidence")
+        or item.parent_identity != candidate.get("parent_identity")
+    ):
         raise InvalidPlan(f"Candidate changed or is no longer eligible: {candidate['path']}")

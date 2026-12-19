@@ -18,9 +18,21 @@ class Item:
     warnings: list[str] = field(default_factory=list)
     identity: dict[str, int] = field(default_factory=dict)
     tree_digest: str | None = None
+    item_type: str | None = None
+    source_evidence: dict[str, Any] | None = None
+    parent_identity: dict[str, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        value = asdict(self)
+        # Keep the established scan-report shape for directory candidates;
+        # file candidates carry explicit type and source evidence.
+        if self.item_type is None:
+            value.pop("item_type")
+        if self.source_evidence is None:
+            value.pop("source_evidence")
+        if self.parent_identity is None:
+            value.pop("parent_identity")
+        return value
 
 
 @dataclass

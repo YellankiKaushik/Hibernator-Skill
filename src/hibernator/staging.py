@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -197,10 +198,34 @@ def validate_manifest(value: Any) -> dict[str, Any]:
             raise InvalidPlan("Transaction staged path does not match its original path and run identifier.")
         if candidate.get("status") not in {"PENDING", "MOVING", "STAGED", "RESTORING", "RESTORED", "MISSING", "COLLISION", "UNKNOWN"}:
             raise InvalidPlan("Transaction candidate state is invalid.")
+        item_type = candidate.get("item_type", "directory")
+        if not isinstance(item_type, str) or item_type not in {"directory", "file"}:
+            raise InvalidPlan("Transaction candidate filesystem entry type is invalid.")
         if type(candidate.get("logical_bytes")) is not int or candidate["logical_bytes"] < 0:
             raise InvalidPlan("Transaction candidate size is invalid.")
         if not valid_identity(candidate.get("identity"), ("device", "inode", "mode", "size")) or not isinstance(candidate.get("tree_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", candidate["tree_digest"]):
             raise InvalidPlan("Transaction candidate integrity observations are missing.")
+        if item_type == "file":
+            evidence = candidate.get("source_evidence")
+            if candidate.get("rule_id") != "python-bytecode-file-v1" or not isinstance(evidence, dict):
+                raise InvalidPlan("File transaction candidate is missing its verified bytecode source evidence.")
+            evidence_path = _validate_relative(evidence.get("path"), "bytecode source path")
+            try:
+                expected_source = Path(importlib.util.source_from_cache(str(Path(*PureWindowsPath(original).parts)))).as_posix()
+            except (ValueError, NotImplementedError):
+                try:
+                    expected_source = Path(importlib.util.source_from_cache(str(Path(*Path(original).parts)))).as_posix()
+                except (ValueError, NotImplementedError):
+                    raise InvalidPlan("Transaction file candidate is not a recognized Python bytecode cache path.")
+            if evidence_path != expected_source:
+                raise InvalidPlan("Transaction source evidence does not match its bytecode filename.")
+            if not valid_identity(evidence.get("identity"), ("device", "inode", "mode", "size")) or not isinstance(evidence.get("tree_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", evidence["tree_digest"]):
+                raise InvalidPlan("Transaction bytecode source integrity observations are malformed.")
+            for observation, label in ((candidate.get("parent_identity"), "candidate parent"), (evidence.get("parent_identity"), "source parent")):
+                if not valid_identity(observation, ("device", "inode")):
+                    raise InvalidPlan(f"Transaction {label} identity observation is malformed.")
+        elif "source_evidence" in candidate or "parent_identity" in candidate:
+            raise InvalidPlan("Directory transaction candidate cannot contain file source evidence.")
     return value
 
 
@@ -291,12 +316,43 @@ def _ensure_project_parents(root: Path, relative: str) -> Path:
 
 def _assert_candidate_matches(root: Path, candidate: dict[str, Any]) -> Path:
     source = _safe_project_path(root, candidate["path"])
-    if not is_directory_nofollow(source):
-        raise ApplyRefused(f"Candidate is no longer a real directory: {candidate['path']}")
+    item_type = candidate.get("item_type", "directory")
+    if not _candidate_entry_type_matches(source, item_type, root):
+        raise ApplyRefused(f"Candidate is no longer the expected safe filesystem entry: {candidate['path']}")
+    if item_type == "file" and _directory_identity(source.parent) != candidate.get("parent_identity"):
+        raise ApplyRefused(f"Candidate parent directory changed after approval: {candidate['path']}")
     current_id = identity(source)
     if current_id != candidate.get("identity"):
         raise ApplyRefused(f"Candidate identity changed after approval: {candidate['path']}")
+    if item_type == "file" and tree_fingerprint(source) != candidate.get("tree_digest"):
+        raise ApplyRefused(f"Candidate file content changed after approval: {candidate['path']}")
+    _assert_source_evidence(root, candidate)
     return source
+
+
+def _candidate_entry_type_matches(path: Path, item_type: str, root: Path) -> bool:
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    if int(info.st_dev) != int(root.lstat().st_dev) or is_reparse_point(info):
+        return False
+    if item_type == "file":
+        return stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode) and info.st_nlink == 1
+    return stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode)
+
+
+def _assert_source_evidence(root: Path, candidate: dict[str, Any]) -> None:
+    evidence = candidate.get("source_evidence")
+    if evidence is None:
+        return
+    source = _safe_project_path(root, evidence["path"])
+    if not is_regular_nofollow(source) or int(source.lstat().st_dev) != int(root.lstat().st_dev):
+        raise ApplyRefused(f"Bytecode source evidence is no longer a safe regular file: {evidence['path']}")
+    if _directory_identity(source.parent) != evidence.get("parent_identity"):
+        raise ApplyRefused(f"Bytecode source parent changed after approval: {evidence['path']}")
+    if identity(source) != evidence["identity"] or tree_fingerprint(source) != evidence["tree_digest"]:
+        raise ApplyRefused(f"Bytecode source evidence changed after approval: {evidence['path']}")
 
 
 def _destination_root(root: Path, run_id: str, known_review_identity: dict[str, int] | None) -> tuple[Path, Path, dict[str, int]]:
@@ -406,6 +462,7 @@ def _new_manifest(plan: dict[str, Any], run_id: str) -> dict[str, Any]:
             "original_path": relative,
             "staged_path": staged,
             "decision": item["decision"],
+            "item_type": item.get("item_type", "directory"),
             "category": item.get("category", "unknown"),
             "classification_reason": item.get("reason", ""),
             "classification_warnings": item.get("warnings", []),
@@ -416,6 +473,9 @@ def _new_manifest(plan: dict[str, Any], run_id: str) -> dict[str, Any]:
             "tree_digest": item.get("tree_digest"),
             "status": "PENDING",
         })
+        if "source_evidence" in item:
+            candidates[-1]["source_evidence"] = item["source_evidence"]
+            candidates[-1]["parent_identity"] = item["parent_identity"]
     now = utc_now()
     return {
         "schema_version": TRANSACTION_SCHEMA,
@@ -547,7 +607,7 @@ def stage_plan(plan: dict[str, Any], *, approved_digest: str, progress: Callable
                     original = _safe_project_path(root, entry["original_path"], require_parents=False)
                     staged = _safe_staged_path(root, entry["staged_path"])
                     if not _entry_exists(staged):
-                        if _entry_exists(original) and is_directory_nofollow(original) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
+                        if _entry_exists(original) and _candidate_entry_type_matches(original, entry.get("item_type", "directory"), root) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
                             entry["status"] = "RESTORED"
                             save_manifest(manifest, records)
                             continue
@@ -559,7 +619,7 @@ def stage_plan(plan: dict[str, Any], *, approved_digest: str, progress: Callable
                         rollback_errors.append(f"Original path now exists: {entry['original_path']}")
                         entry["status"] = "COLLISION"
                         continue
-                    if not is_directory_nofollow(staged) or identity(staged) != entry.get("staged_identity", entry["identity"]):
+                    if not _candidate_entry_type_matches(staged, entry.get("item_type", "directory"), root) or identity(staged) != entry.get("staged_identity", entry["identity"]):
                         rollback_errors.append(f"Staged identity cannot be verified: {entry['staged_path']}")
                         entry["status"] = "UNKNOWN"
                         continue
@@ -669,8 +729,8 @@ def verify_transaction(
         staged = _safe_staged_path(root, entry["staged_path"])
         original = _safe_project_path(root, entry["original_path"], require_parents=False)
         if _entry_exists(staged):
-            if not is_directory_nofollow(staged):
-                status, reason = "UNSAFE", "Staged path is no longer a real directory."
+            if not _candidate_entry_type_matches(staged, entry.get("item_type", "directory"), root):
+                status, reason = "UNSAFE", "Staged path is no longer the expected safe filesystem entry."
             elif identity(staged) != entry.get("staged_identity", entry["identity"]):
                 status, reason = "CHANGED", "Staged identity differs from the journal observation."
             elif tree_fingerprint(staged, progress=progress) != entry["tree_digest"]:
@@ -678,7 +738,7 @@ def verify_transaction(
             else:
                 status, reason = "STAGED_INTACT", "Identity and content fingerprint match."
         elif _entry_exists(original):
-            if is_directory_nofollow(original) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
+            if _candidate_entry_type_matches(original, entry.get("item_type", "directory"), root) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
                 status, reason = "RESTORED", "Original path is present with the recorded identity and fingerprint."
             else:
                 status, reason = "ORIGINAL_COLLISION", "Original path exists but does not match the recorded content."
@@ -719,13 +779,13 @@ def transaction_status(root_value: str | Path) -> dict[str, Any]:
                 staged = _safe_staged_path(root, item["staged_path"])
                 original = _safe_project_path(root, item["original_path"], require_parents=False)
                 if _entry_exists(staged):
-                    if is_directory_nofollow(staged) and identity(staged) == item.get("staged_identity", item["identity"]):
+                    if _candidate_entry_type_matches(staged, item.get("item_type", "directory"), root) and identity(staged) == item.get("staged_identity", item["identity"]):
                         candidate_state = "STAGED"
                         staged_bytes += item["logical_bytes"]
                     else:
                         candidate_state = "CHANGED"
                         needs_review = True
-                elif _entry_exists(original) and is_directory_nofollow(original) and identity(original) == item["identity"]:
+                elif _entry_exists(original) and _candidate_entry_type_matches(original, item.get("item_type", "directory"), root) and identity(original) == item["identity"]:
                     candidate_state = "RESTORED"
                 else:
                     candidate_state = "MISSING"
@@ -771,7 +831,7 @@ def undo_transaction(path: Path, *, progress: Callable[[str], None] | None = Non
             original = _safe_project_path(root, entry["original_path"], require_parents=False)
             staged = _safe_staged_path(root, entry["staged_path"])
             if _entry_exists(original):
-                if is_directory_nofollow(original) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
+                if _candidate_entry_type_matches(original, entry.get("item_type", "directory"), root) and identity(original) == entry["identity"] and tree_fingerprint(original, progress=progress) == entry["tree_digest"]:
                     entry["status"] = "RESTORED"
                     continue
                 raise ApplyRefused(f"Undo collision at {entry['original_path']}; no staged files were restored.")
@@ -779,7 +839,7 @@ def undo_transaction(path: Path, *, progress: Callable[[str], None] | None = Non
                 entry["status"] = "MISSING"
                 missing.append(entry["original_path"])
                 continue
-            if not is_directory_nofollow(staged) or identity(staged) != entry.get("staged_identity", entry["identity"]):
+            if not _candidate_entry_type_matches(staged, entry.get("item_type", "directory"), root) or identity(staged) != entry.get("staged_identity", entry["identity"]):
                 raise ApplyRefused(f"Staged path identity changed at {entry['staged_path']}; no files were restored.")
             if tree_fingerprint(staged, progress=progress) != entry["tree_digest"]:
                 raise ApplyRefused(f"Staged content changed at {entry['staged_path']}; no files were restored.")
@@ -811,7 +871,7 @@ def undo_transaction(path: Path, *, progress: Callable[[str], None] | None = Non
             save_manifest(manifest, records)
             try:
                 _rename_no_replace(staged, original)
-                if identity(original) != entry["identity"] or tree_fingerprint(original, progress=progress) != entry["tree_digest"]:
+                if not _candidate_entry_type_matches(original, entry.get("item_type", "directory"), root) or identity(original) != entry["identity"] or tree_fingerprint(original, progress=progress) != entry["tree_digest"]:
                     entry["status"] = "UNKNOWN"
                     manifest["state"] = "PARTIAL_UNDO"
                     refresh_staged_bytes()
