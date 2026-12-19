@@ -2,6 +2,27 @@
 
 > **Historical baseline:** the matrix below records the 0.1.0 read-only preview revision and November 2026 CI runs. It does not validate the later 0.2.0 staging/undo implementation. See `docs/TESTING.md` and the current changelog entry for this revision's actual evidence; do not carry baseline test results forward as staging validation.
 
+## Current local preview candidate — 0.3.0a1 (not run in GitHub Actions)
+
+- The current local Windows/Python 3.13.14 preview ran 160 unittest cases: 147 passed, 13 skipped, 0 failed; pytest reported 149 passed, 13 skipped, and 45 passing unittest subtests. Compilation passed. The full result and platform skips are recorded in [testing](TESTING.md).
+- The exact CLI lifecycle regression also passed on Python 3.11.9 and 3.14.10. The 0.3.0a1 wheel built from a sanitized tracked-file snapshot installed into a new isolated environment; both installed entry points, version metadata, packaged Skill, deletion-backend absence, and synthetic fixture smoke passed. All 21 installed Python modules and the user-level Skill matched current source hashes.
+- The root user CLI remains at 0.2.0/rule pack 2026.12.1 and is not on PATH; the new 0.3.0a1 environment is isolated and not on PATH either. A new Codex Desktop session has not invoked the current Skill with the new executable. See [testing](TESTING.md).
+- These source changes remain local; no GitHub Actions run was started for this branch. The 18/18 workflow links below apply only to their recorded commits.
+- Thirteen skips remain unverified: ten Windows symlink/junction cases or subcases were unavailable under account privileges; three POSIX-only cases cover directory fsync, hostile filenames, and fixture-only descriptor-relative cleanup. See the full skip descriptions in [testing](TESTING.md).
+
+## Final acceptance checkpoint — 2026-12-19
+
+| Gate | Current result | Evidence and remaining work |
+|---|---|---|
+| A. Git, `.pyc`, mixed-cache implementation | **PASS WITH PLATFORM GAPS** | The Windows/Python 3.13.14 suite ran 160 tests: 147 passed, 13 skipped, 0 failed. Pytest also passed (149 passed, 13 skipped, 45 subtests). The lifecycle regression passed on Python 3.11.9, 3.13.14, and 3.14.10. Ten link/junction cases and three POSIX-only cases remain unverified. |
+| B. Installed executable and Skill version match | **PARTIAL — HOST INVOCATION NOT TESTED** | The new isolated 0.3.0a1 wheel reports rule pack `2026.12.2`; all 21 installed Python modules and the packaged/user-level Skill hash-match repository source. However, the existing default per-user CLI is 0.2.0/rule pack `2026.12.1`, and no `hibernator` command resolves on PATH. Codex must be given the new isolated executable explicitly. The current Skill has not been invoked in a fresh Codex Desktop session. |
+| C. Owner approval and stage/verify/undo | **PASS — owner-reported synthetic acceptance** | The owner reports approving the exact saved plan in PowerShell, staging one 261-byte `.pyc`, verifying it while staged, undoing, then verifying it restored with matching identity and fingerprint. A 44-byte `requirements.txt` stayed present; orphan bytecode remained blocked; no files were permanently deleted. The matching automated CLI regression covers PLAN → interactive approval → STAGE → VERIFY while STAGED → UNDO → VERIFY while UNDONE. This follow-up did not touch the acceptance fixture. |
+| D. Link, junction, and sandbox platforms | **PARTIAL** | Mocked reparse/mount boundaries and external-sentinel checks passed. Ten Windows link/junction tests skipped because the host denied creation; three POSIX-only tests did not run. Staging has no independent filesystem-security certification, and hostile-writer races, all reparse tags, real mount crossings, and power-loss durability remain unverified. |
+| E. Permanent-delete engine | **DISABLED / NO-GO** | `apply` refuses and the production CLI has no `delete` or `purge` command. A separate threat model and implementation/test/review gate is documented in [the cleanup design](PRODUCTION_CLEANUP_DESIGN.md); the prototype remains test-only. No production deletion is enabled. |
+| F. Preview branch readiness | **LOCAL PREVIEW CANDIDATE; REMOTE CI PENDING** | The owner-operated disposable-project lifecycle is reported complete and regression-tested. The branch remains local pending final push confirmation; no Actions run exists for it. The Codex Desktop host invocation, platform-specific skipped cases, and independent filesystem review remain outstanding. This is not production or personal-project security approval. |
+
+The full command-level record, wheel hash, skipped cases, and disposable plan details are in [testing](TESTING.md). This checkpoint supersedes earlier local 159-test counts for this working tree; all dated CI results below remain historical evidence for their recorded commits only.
+
 ## Current 0.2.0 implementation evidence (through 2026-12-18)
 
 - The final local Windows/Python 3.13.14 publication check ran 145 tests: 132 passed and 13 skipped. Compilation and fresh wheel installation/smoke checks passed. Skipped platform-specific cases remain unverified; see [testing](TESTING.md).
