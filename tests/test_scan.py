@@ -57,6 +57,64 @@ class ScanTests(unittest.TestCase):
         finally:
             fixture.close()
 
+    def test_python_bytecode_is_classified_individually_in_a_mixed_cache_folder(self):
+        self.fixture.write("src/main.py", "print('synthetic source')\n")
+        self.fixture.write("src/helper.py", "VALUE = 2\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.opt-1.pyc", b"synthetic bytecode one")
+        self.fixture.write("src/__pycache__/helper.cpython-312.pyc", b"synthetic bytecode two")
+        self.fixture.write("src/__pycache__/requirements.txt", "local note: preserve me\n")
+
+        report = scan(self.fixture.root)
+        by_path = {item.path: item for item in report.items}
+        candidates = {item.path for item in report.items if item.decision == "REGENERABLE"}
+        pyc_candidates = candidates & {
+            "src/__pycache__/main.cpython-313.opt-1.pyc",
+            "src/__pycache__/helper.cpython-312.pyc",
+        }
+        self.assertEqual(
+            {"src/__pycache__/main.cpython-313.opt-1.pyc", "src/__pycache__/helper.cpython-312.pyc"},
+            pyc_candidates,
+        )
+        self.assertEqual("file", by_path["src/__pycache__/main.cpython-313.opt-1.pyc"].item_type)
+        self.assertEqual(len(b"synthetic bytecode one"), by_path["src/__pycache__/main.cpython-313.opt-1.pyc"].logical_bytes)
+        self.assertEqual("src/main.py", by_path["src/__pycache__/main.cpython-313.opt-1.pyc"].source_evidence["path"])
+        self.assertEqual("KEEP", by_path["src/__pycache__/requirements.txt"].decision)
+        self.assertEqual("REVIEW", by_path["src/__pycache__"].decision)
+        self.assertNotIn("src/__pycache__", candidates)
+
+    def test_bytecode_without_exact_source_bad_name_and_tracked_bytecode_are_preserved(self):
+        self.fixture.write("src/main.py", "print('source')\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.pyc", b"valid candidate bytes")
+        self.fixture.write("src/__pycache__/missing.cpython-313.pyc", b"unmatched bytes")
+        self.fixture.write("src/__pycache__/bad-name.pyc", b"malformed name bytes")
+        self.fixture.write("src/__pycache__/tracked.cpython-313.pyc", b"tracked bytes")
+        self.fixture.write("src/tracked.py", "print('tracked source')\n")
+        self.fixture.commit("src/tracked.py", "src/__pycache__/tracked.cpython-313.pyc")
+
+        by_path = {item.path: item for item in scan(self.fixture.root).items}
+        self.assertEqual("REGENERABLE", by_path["src/__pycache__/main.cpython-313.pyc"].decision)
+        self.assertEqual("BLOCKED", by_path["src/__pycache__/missing.cpython-313.pyc"].decision)
+        self.assertIn("source", by_path["src/__pycache__/missing.cpython-313.pyc"].reason)
+        self.assertEqual("BLOCKED", by_path["src/__pycache__/bad-name.pyc"].decision)
+        self.assertEqual("KEEP", by_path["src/__pycache__/tracked.cpython-313.pyc"].decision)
+
+    def test_hard_linked_bytecode_is_blocked_and_external_sentinel_is_unchanged(self):
+        self.fixture.write("src/main.py", "print('source')\n")
+        outside = self.fixture.root.parent / "hibernator-outside-pyc-sentinel.bin"
+        outside.write_bytes(b"outside fixture sentinel")
+        before = outside.read_bytes()
+        candidate = self.fixture.root / "src/__pycache__/main.cpython-313.pyc"
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(outside, candidate)
+            item = next(item for item in scan(self.fixture.root).items if item.path == "src/__pycache__/main.cpython-313.pyc")
+            self.assertEqual("BLOCKED", item.decision)
+            self.assertIn("Hard-linked", item.reason)
+            self.assertEqual(before, outside.read_bytes())
+        finally:
+            candidate.unlink(missing_ok=True)
+            outside.unlink(missing_ok=True)
+
     def test_secret_database_unknown_ignored_and_source_are_preserved(self):
         self.fixture.write(".env.local", "TOKEN=synthetic-secret-value\n")
         self.fixture.write("local.sqlite", b"synthetic-db")
