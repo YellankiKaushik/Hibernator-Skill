@@ -4,7 +4,6 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import patch
-from unittest.mock import patch
 
 from hibernator.approval import confirm_exact_plan
 from hibernator.cleaner import apply_production
@@ -31,6 +30,21 @@ class CleanupTests(unittest.TestCase):
 
         self.assertFalse(hasattr(cleaner, "apply_test_fixture"))
         self.assertFalse(hasattr(cleaner, "remove_test_fixture_candidate"))
+
+    def test_cli_exposes_no_permanent_delete_or_purge_command(self):
+        import io
+
+        from contextlib import redirect_stderr
+        from hibernator.cli import build_parser
+
+        parser = build_parser()
+        subparsers = next(action for action in parser._actions if getattr(action, "choices", None))
+        self.assertNotIn("delete", subparsers.choices)
+        self.assertNotIn("purge", subparsers.choices)
+        for name in ("delete", "purge"):
+            with self.subTest(command=name), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                parser.parse_args([name])
+            self.assertEqual(2, raised.exception.code)
 
     def test_noninteractive_apply_refuses(self):
         with self.assertRaises(ApplyRefused):
