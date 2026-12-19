@@ -154,6 +154,15 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(InvalidPlan):
             validate_plan(plan)
 
+    def test_malformed_file_candidate_type_is_rejected_cleanly(self):
+        self.fixture.write("src/main.py", "print('source')\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.pyc", b"synthetic bytecode")
+        plan = make_plan(self.fixture.root, ["node_modules"])
+        plan["candidates"][0]["item_type"] = []
+        plan["digest"] = plan_digest(plan)
+        with self.assertRaises(InvalidPlan):
+            validate_plan(plan)
+
     def test_tampered_review_context_is_rejected(self):
         plan = make_plan(self.fixture.root)
         plan["review_items"][0]["reason"] = "display untrusted data"
