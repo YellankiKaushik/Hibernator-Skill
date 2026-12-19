@@ -156,7 +156,7 @@ class RealisticDependencyTreeTests(unittest.TestCase):
             fixture.commit("package.json", "package-lock.json")
             fixture.write("node_modules/pkg/package.json", '{"name":"pkg","version":"1.0.0"}\n')
             fixture.write("node_modules/pkg/index.js", "module.exports = true;\n")
-            fixture.write("node_modules/.bin/pkg.cmd", "@echo off\r\nnode %~dp0..\pkg\index.js %*\r\n")
+            fixture.write("node_modules/.bin/pkg.cmd", "@echo off\r\nnode %~dp0..\\pkg\\index.js %*\r\n")
             hidden = {"lockfileVersion": 3, "packages": {"node_modules/pkg": {"name": "pkg", **lock_entry}}}
             fixture.write("node_modules/.package-lock.json", json.dumps(hidden) + "\n")
             item = next(entry for entry in scan(fixture.root).items if entry.path == "node_modules")
