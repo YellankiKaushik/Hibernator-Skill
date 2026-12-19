@@ -1,17 +1,21 @@
 # Synthetic demonstration and owner acceptance
 
-All move/undo development tests use disposable synthetic Git projects. The separate live Codex Skill stage/verify/undo demonstration also passed on a disposable synthetic project. First personal-project acceptance remains pending. The procedure at the end requires an explicitly selected, backed-up, inactive project and stages only after the owner approves the exact plan; the initial run is undone before any manual deletion. Never point a test fixture at this Hibernator development repository or at a personal project.
+Automated move/undo tests use disposable synthetic Git projects. The owner has reported completing direct PowerShell approval, stage, verification, undo, and post-undo verification on a disposable synthetic project: one 261-byte `.pyc` was staged and restored; its final identity and fingerprint matched; a 44-byte `requirements.txt` stayed present; orphan bytecode remained blocked; and no files were permanently deleted. This follow-up did not touch that fixture. The reported run does not verify fresh Codex Desktop Skill discovery or personal-project behavior. Keep any further acceptance on a new disposable fixture; never point a test at this Hibernator development repository or a personal project.
 
-## 1. Install locally (Windows PowerShell)
+## 1. Install in a unique isolated environment (Windows PowerShell)
 
 From the Hibernator checkout:
 
 ```powershell
 py -3 --version
 git --version
-py -3 -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -e .
-& .\.venv\Scripts\python.exe -m hibernator doctor
+$hibernatorEnv = Join-Path $env:LOCALAPPDATA ("Programs\Hibernator\acceptance-" + [guid]::NewGuid().ToString('N'))
+py -3 -m venv $hibernatorEnv
+$py = Join-Path $hibernatorEnv 'Scripts\python.exe'
+$cli = Join-Path $hibernatorEnv 'Scripts\hibernator.exe'
+& $py -m pip install .
+& $cli doctor --format json
+& $cli --version
 ```
 
 Use the same Python interpreter for commands below, or activate the environment. The package installation may require access to the build dependency index; scanning, planning, staging and recovery work locally.
@@ -47,9 +51,8 @@ The committed source/manifests are protected. `.env.local` is secret-like and pr
 ## 3. Create and review the plan
 
 ```powershell
-$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
-& $py -m hibernator scan --project $project --format json
-& $py -m hibernator plan --project $project --output $plan --format json
+& $cli scan --project $project --format json
+& $cli plan --project $project --output $plan --format json
 Get-Content $plan
 ```
 
@@ -60,7 +63,7 @@ Confirm the exact project root, full digest, candidate paths, sizes, warnings, a
 Run in an interactive PowerShell terminal:
 
 ```powershell
-& $py -m hibernator stage --plan $plan
+& $cli stage --plan $plan
 ```
 
 The CLI revalidates and prints the exact candidate list and plan digest. Type `STAGE <full-digest>` yourself only for this disposable fixture. The output reports `HIBERNATOR_REVIEW/<run-id>`, a private transaction manifest outside the project, staged logical bytes, and zero reclaimed bytes.
@@ -85,9 +88,9 @@ Copy the exact private manifest path printed by `stage`:
 
 ```powershell
 $manifest = '<private manifest path printed by stage>'
-& $py -m hibernator verify --report $manifest --format json
-& $py -m hibernator status --project $project
-& $py -m hibernator undo --report $manifest --format json
+& $cli verify --report $manifest --format json
+& $cli status --project $project
+& $cli undo --report $manifest --format json
 ```
 
 Verify should report each staged directory intact. Undo should report `UNDONE`, restore the original relative paths, and leave the review folder and audit record in place. Check that all original files are restored and `git -C $project status --short` lists only the original untracked synthetic files.
@@ -97,13 +100,13 @@ Verify should report each staged directory intact. Undo should report `UNDONE`, 
 For a separate disposable run, make a fresh plan and stage it again. Then, only in the synthetic fixture, use File Explorer to delete that run folder manually. Keep the external private manifest. Run:
 
 ```powershell
-& $py -m hibernator verify --report $manifest --format json
-& $py -m hibernator restore --project $project --dry-run --format json
+& $cli verify --report $manifest --format json
+& $cli restore --project $project --dry-run --format json
 ```
 
 `verify` should report missing staged entries while the private record remains. Restore output gives dependency suggestions only. It does not recover unique data or execute installers. Do not use a command-line deletion to simulate the owner's final action.
 
-## 7. First controlled real-project acceptance
+## 7. Optional later personal-project evaluation (not performed)
 
 Perform this only after reviewing the synthetic results and deciding to accept the new staging behavior. Use a backed-up inactive project you own. Do not use an active project or this Hibernator repository. The procedure starts read-only and is designed to stage one small, understood candidate and immediately undo it.
 
