@@ -46,7 +46,7 @@ Host documentation and Hibernator runtime testing are separate. Codex is the onl
 
 | Host | Documented discovery and invocation | Hibernator status |
 |---|---|---|
-| OpenAI Codex | `$HOME/.agents/skills/hibernator/SKILL.md`; select/mention `hibernator` or `$hibernator`. | User Skill installation and separate-session synthetic stage/verify/undo runtime verified; real-project acceptance pending. |
+| OpenAI Codex | `$HOME/.agents/skills/hibernator/SKILL.md`; select/mention `hibernator` or `$hibernator`. | User Skill installation and a prior separate-session synthetic runtime are verified. Owner-operated terminal stage/verify/undo is now reported complete on a disposable synthetic project. Fresh invocation of the current Skill from Codex Desktop and personal-project behavior remain unverified. |
 | Google Antigravity | App/CLI: `~/.agents/skills/` or `~/.gemini/config/skills/`; `/hibernator`; CLI reload `/skills reload`. IDE global paths differ. | Docs verified; install/runtime unverified. |
 | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/`; check discovery with `/skills list`, then ask Gemini to use Hibernator on the exact local Git root. Gemini prompts for Skill activation; staging still requires the owner to enter the exact digest in the Hibernator terminal. Supports `gemini skills install`. | Docs verified; install/runtime unverified. |
 | Claude Code | `~/.claude/skills/hibernator/SKILL.md`; `/hibernator`. | Docs verified; install/runtime unverified. |
