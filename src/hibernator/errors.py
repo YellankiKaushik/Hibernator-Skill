@@ -7,7 +7,9 @@ class UnsupportedRoot(HibernatorError):
 
 
 class ScanFailure(HibernatorError):
-    pass
+    def __init__(self, message: str, *, code: str = "SCAN_FAILED") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class InvalidPlan(HibernatorError):

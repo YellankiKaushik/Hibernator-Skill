@@ -61,10 +61,10 @@ class GitReader:
     def __post_init__(self) -> None:
         git = shutil.which("git")
         if not git:
-            raise ScanFailure("Git is required to inspect the selected project.")
+            raise ScanFailure("Git is required to inspect the selected project. Install Git and make sure its executable is available on PATH.", code="GIT_EXEC_MISSING")
         executable = Path(git).resolve()
         if executable.is_relative_to(self.root) or executable.suffix.lower() in {".bat", ".cmd"}:
-            raise ScanFailure("Git must be a trusted executable outside the selected project.")
+            raise ScanFailure("Git must be a trusted executable outside the selected project.", code="GIT_EXEC_UNTRUSTED")
         self.executable = str(executable)
 
     def run(self, *args: str) -> bytes:
@@ -79,14 +79,40 @@ class GitReader:
             result = subprocess.run(
                 [self.executable, "--no-pager", "-c", "core.fsmonitor=false", "-c",
                  "core.untrackedCache=false", "-c", "submodule.recurse=false",
-                 "-c", "core.hooksPath=", "-c", "core.quotePath=true", "-C", str(self.root), *args],
+                 "-c", "core.hooksPath=", "-c", "core.quotePath=true", *args],
                 check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                env=env, cwd=str(Path(self.executable).parent), shell=False, timeout=30,
+                env=env, cwd=str(self.root), shell=False, timeout=30,
             )
         except subprocess.CalledProcessError as exc:
-            raise ScanFailure("Git could not interpret local repository metadata.") from exc
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise ScanFailure("Git metadata inspection could not finish.") from exc
+            stderr = exc.stderr if isinstance(exc.stderr, bytes) else str(exc.stderr or "").encode("utf-8", "replace")
+            lowered = stderr[:8192].decode("utf-8", "replace").casefold()
+            if "dubious ownership" in lowered or "safe.directory" in lowered:
+                detail = "Git refused this repository because its ownership is not trusted. Check the repository owner and Git safe.directory configuration."
+                code = "GIT_REPOSITORY_OWNERSHIP"
+            elif "permission denied" in lowered or "access is denied" in lowered:
+                detail = "Git was denied access to local repository metadata. Check read permissions for the selected project."
+                code = "GIT_PERMISSION_DENIED"
+            elif "not a git repository" in lowered:
+                detail = "Git did not find repository metadata at the selected project root. Select the exact Git working-tree root."
+                code = "GIT_NOT_REPOSITORY"
+            elif "bad config" in lowered or "invalid config" in lowered or "could not parse config" in lowered:
+                detail = "Git rejected local repository configuration. Review the project's .git/config file."
+                code = "GIT_CONFIG_INVALID"
+            else:
+                detail = "Git could not interpret local repository metadata. Review the selected repository's local Git metadata."
+                code = "GIT_COMMAND_FAILED"
+            raise ScanFailure(f"{detail} (Git exit code {exc.returncode}).", code=code) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise ScanFailure("Git metadata inspection timed out after 30 seconds; check local repository responsiveness.", code="GIT_TIMEOUT") from exc
+        except OSError as exc:
+            codes = []
+            for field, label in (("winerror", "WinError"), ("errno", "errno")):
+                number = getattr(exc, field, None)
+                if isinstance(number, int):
+                    codes.append(f"{label} {number}")
+            detail = f" ({', '.join(codes)})" if codes else ""
+            code = "GIT_EXEC_PERMISSION_DENIED" if isinstance(exc, PermissionError) else "GIT_EXEC_MISSING" if isinstance(exc, FileNotFoundError) else "GIT_EXEC_FAILED"
+            raise ScanFailure(f"Git could not start or inspect local repository metadata ({type(exc).__name__}){detail}. Check Git installation and project access permissions.", code=code) from exc
         finally:
             self.seconds += time.monotonic() - start
         if len(result.stdout) > 128 << 20:

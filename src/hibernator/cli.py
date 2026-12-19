@@ -371,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT["plan"]
     except HibernatorError as exc:
         if output_format == "json":
-            _print_json({"error": str(exc), "code": "HIBERNATOR_ERROR",
+            _print_json({"error": str(exc), "code": getattr(exc, "code", "HIBERNATOR_ERROR"),
                          **({"status": "FAILED"} if args.command == "retire" else {})})
         else:
             print(f"Hibernator: {exc}", file=sys.stderr)
