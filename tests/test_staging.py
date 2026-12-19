@@ -3,8 +3,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import hashlib
 import ctypes
 import errno
+import subprocess
 import shutil
 import tempfile
 import unittest
@@ -16,6 +18,7 @@ from hibernator.cli import main
 from hibernator.errors import ApplyRefused, InvalidPlan
 from hibernator.discovery import scan
 from hibernator.plans import make_plan, save_plan
+from hibernator.util import identity, tree_fingerprint
 from hibernator.restore import restore_preview
 from hibernator.staging import _ensure_staged_parent, _manifest_digest, _rename_no_replace, _validate_relative, stage_plan, transaction_status, undo_transaction, verify_transaction
 from tests.helpers import GitFixture, node_fixture, temporary_directory
@@ -51,6 +54,137 @@ class StagingTests(unittest.TestCase):
             verification = verify_transaction(Path(manifest["manifest_path"]))
             self.assertEqual("STAGED", verification["state"])
             self.assertEqual("STAGED_INTACT", verification["candidates"][0]["status"])
+
+    def test_file_level_bytecode_stage_verify_and_undo_preserve_mixed_cache_entries(self):
+        self.fixture.write("src/main.py", "print('synthetic source')\n")
+        self.fixture.write("src/config.py", "VALUE = 3\n")
+        bytecode = b"synthetic bytecode that belongs only to the disposable fixture"
+        self.fixture.write("src/__pycache__/main.cpython-313.opt-1.pyc", bytecode)
+        self.fixture.write("src/__pycache__/config.cpython-313.opt-2.pyc", b"second synthetic bytecode file")
+        self.fixture.write("src/__pycache__/requirements.txt", "preserve this mixed cache entry\n")
+        plan = make_plan(self.fixture.root, ["node_modules"])
+        candidate_paths = [item["path"] for item in plan["candidates"]]
+        self.assertEqual(
+            ["src/__pycache__/config.cpython-313.opt-2.pyc", "src/__pycache__/main.cpython-313.opt-1.pyc"],
+            candidate_paths,
+        )
+        self.assertTrue(all(item["item_type"] == "file" for item in plan["candidates"]))
+        source = self.fixture.root / "src/main.py"
+        preserved = self.fixture.root / "src/__pycache__/requirements.txt"
+        protected_hashes = {
+            source: hashlib.sha256(source.read_bytes()).hexdigest(),
+            preserved: hashlib.sha256(preserved.read_bytes()).hexdigest(),
+            self.fixture.root / "src/config.py": hashlib.sha256((self.fixture.root / "src/config.py").read_bytes()).hexdigest(),
+        }
+        candidate_hashes = {
+            candidate: hashlib.sha256((self.fixture.root / candidate).read_bytes()).hexdigest()
+            for candidate in candidate_paths
+        }
+        git_status_before = subprocess.check_output(["git", "status", "--porcelain=v1", "-z"], cwd=self.fixture.root)
+        with self.state_store():
+            manifest = stage_plan(plan, approved_digest=plan["digest"])
+            staged = [self.fixture.root / "HIBERNATOR_REVIEW" / manifest["run_id"] / candidate["path"] for candidate in plan["candidates"]]
+            self.assertEqual("STAGED", manifest["state"])
+            for candidate, target in zip(plan["candidates"], staged):
+                self.assertFalse((self.fixture.root / candidate["path"]).exists())
+                self.assertTrue(target.is_file())
+            self.assertEqual(bytecode, staged[1].read_bytes())
+            self.assertTrue(source.is_file())
+            self.assertEqual("preserve this mixed cache entry\n", preserved.read_text(encoding="utf-8"))
+            self.assertEqual(["STAGED_INTACT", "STAGED_INTACT"], [item["status"] for item in verify_transaction(Path(manifest["manifest_path"]))["candidates"]])
+            self.assertEqual("UNDONE", undo_transaction(Path(manifest["manifest_path"]))["state"])
+        for candidate in plan["candidates"]:
+            restored = self.fixture.root / candidate["path"]
+            self.assertTrue(restored.is_file())
+            self.assertEqual(candidate_hashes[candidate["path"]], hashlib.sha256(restored.read_bytes()).hexdigest())
+        for path, expected in protected_hashes.items():
+            self.assertEqual(expected, hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(git_status_before, subprocess.check_output(["git", "status", "--porcelain=v1", "-z"], cwd=self.fixture.root))
+        self.assertEqual("preserve this mixed cache entry\n", preserved.read_text(encoding="utf-8"))
+
+    def test_file_level_staging_refuses_source_change_after_plan(self):
+        self.fixture.write("src/main.py", "print('before')\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.pyc", b"synthetic bytecode")
+        plan = make_plan(self.fixture.root, ["node_modules"])
+        with (self.fixture.root / "src/main.py").open("a", encoding="utf-8") as stream:
+            stream.write("print('changed')\n")
+        original = self.fixture.root / "src/__pycache__/main.cpython-313.pyc"
+        with self.state_store(), self.assertRaises(InvalidPlan):
+            stage_plan(plan, approved_digest=plan["digest"])
+        self.assertTrue(original.is_file())
+        self.assertFalse((self.fixture.root / "HIBERNATOR_REVIEW").exists())
+
+    def test_file_level_undo_never_overwrites_an_original_path_collision(self):
+        self.fixture.write("src/main.py", "print('synthetic source')\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.pyc", b"staged bytecode")
+        plan = make_plan(self.fixture.root, ["node_modules"])
+        original = self.fixture.root / plan["candidates"][0]["path"]
+        with self.state_store():
+            manifest = stage_plan(plan, approved_digest=plan["digest"])
+            staged = self.fixture.root / "HIBERNATOR_REVIEW" / manifest["run_id"] / plan["candidates"][0]["path"]
+            original.write_bytes(b"owner collision")
+            with self.assertRaises(ApplyRefused):
+                undo_transaction(Path(manifest["manifest_path"]))
+            self.assertEqual(b"owner collision", original.read_bytes())
+            self.assertEqual(b"staged bytecode", staged.read_bytes())
+
+    def test_cli_file_level_bytecode_stage_verify_and_undo(self):
+        self.fixture.write("src/main.py", "print('synthetic CLI source')\n")
+        self.fixture.write("src/__pycache__/main.cpython-313.opt-1.pyc", b"synthetic CLI bytecode")
+        self.fixture.write("src/__pycache__/requirements.txt", "protected CLI cache text\n")
+        self.fixture.write("src/__pycache__/orphan.cpython-313.pyc", b"blocked orphan bytecode")
+        plan_path = Path(self.temp.name) / "file-plan.json"
+        output = io.StringIO()
+        errors = io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            plan_code = main(["plan", "--project", str(self.fixture.root), "--exclude", "node_modules", "--output", str(plan_path), "--format", "json"])
+        self.assertEqual(0, plan_code, f"stdout={output.getvalue()} stderr={errors.getvalue()}")
+        plan = json.loads(output.getvalue())
+        self.assertEqual(["src/__pycache__/main.cpython-313.opt-1.pyc"], [item["path"] for item in plan["candidates"]])
+        blocked = {item["path"]: item["decision"] for item in plan["review_items"]}
+        self.assertEqual("BLOCKED", blocked["src/__pycache__/orphan.cpython-313.pyc"])
+        candidate = self.fixture.root / "src/__pycache__/main.cpython-313.opt-1.pyc"
+        preserved = self.fixture.root / "src/__pycache__/requirements.txt"
+        orphan = self.fixture.root / "src/__pycache__/orphan.cpython-313.pyc"
+        output = io.StringIO()
+        with self.state_store(), patch("sys.stdin.isatty", return_value=True), patch(
+            "hibernator.cli.input", create=True, return_value=f"STAGE {plan['digest']}"
+        ), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(0, main(["stage", "--plan", str(plan_path), "--format", "json"]))
+        staged_result = json.loads(output.getvalue())
+        manifest_path = Path(staged_result["manifest_path"])
+        staged_path = self.fixture.root / "HIBERNATOR_REVIEW" / staged_result["run_id"] / "src/__pycache__/main.cpython-313.opt-1.pyc"
+        self.assertEqual("STAGED", staged_result["state"])
+        self.assertFalse(candidate.exists())
+        self.assertTrue(staged_path.is_file())
+        self.assertEqual("protected CLI cache text\n", preserved.read_text(encoding="utf-8"))
+        output = io.StringIO()
+        errors = io.StringIO()
+        with self.state_store(), redirect_stdout(output), redirect_stderr(errors):
+            verify_code = main(["verify", "--report", str(manifest_path), "--format", "json"])
+        self.assertEqual(0, verify_code, f"stdout={output.getvalue()} stderr={errors.getvalue()}")
+        self.assertEqual("STAGED", json.loads(output.getvalue())["state"])
+
+        output = io.StringIO()
+        with self.state_store(), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(0, main(["undo", "--report", str(manifest_path), "--format", "json"]))
+        self.assertEqual("UNDONE", json.loads(output.getvalue())["state"])
+        self.assertEqual(b"synthetic CLI bytecode", candidate.read_bytes())
+        self.assertEqual("protected CLI cache text\n", preserved.read_text(encoding="utf-8"))
+        self.assertEqual(b"blocked orphan bytecode", orphan.read_bytes())
+
+        output = io.StringIO()
+        errors = io.StringIO()
+        with self.state_store(), redirect_stdout(output), redirect_stderr(errors):
+            verify_code = main(["verify", "--report", str(manifest_path), "--format", "json"])
+        self.assertEqual(0, verify_code, f"stdout={output.getvalue()} stderr={errors.getvalue()}")
+        restored_result = json.loads(output.getvalue())
+        self.assertEqual("UNDONE", restored_result["state"])
+        self.assertEqual("RESTORED", restored_result["candidates"][0]["status"])
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        candidate_record = next(item for item in manifest["candidates"] if item["original_path"] == "src/__pycache__/main.cpython-313.opt-1.pyc")
+        self.assertEqual(candidate_record["identity"], identity(candidate))
+        self.assertEqual(candidate_record["tree_digest"], tree_fingerprint(candidate))
 
 
     def test_windows_reserved_device_names_are_rejected_in_transaction_paths(self):
