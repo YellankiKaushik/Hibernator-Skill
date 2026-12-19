@@ -1,10 +1,14 @@
 # Hibernator
 
+> **LOCAL PREVIEW — 0.3.0a1 — PRODUCTION DELETION DISABLED**
+>
+> This preview scans, classifies, plans, reports, stages only exact owner-approved candidates reversibly, and previews restoration. Hibernator cannot permanently clean or delete files from a project. This preview branch has not yet run in GitHub Actions.
+
 Hibernator helps you inspect inactive software projects, identify narrowly verified regenerable artifacts, and move only owner-approved candidates into a review folder. You inspect and decide what to delete yourself. **Hibernator never permanently deletes files.**
 
 ## Lifecycle
 
-`discover ��� understand ��� classify ��� plan ��� approve ��� stage ��� review ��� manual delete or undo ��� recovery guidance`
+`discover → understand → classify → plan → approve → stage → review → owner manual delete or undo → recovery guidance`
 
 Scanning and planning are read-only with respect to the project. After you approve an exact saved plan, staging moves candidates to `PROJECT_ROOT/HIBERNATOR_REVIEW/<run-id>` and preserves their original relative paths. The private transaction manifest lives outside the project and review folder. You can restore with `undo` before manual deletion. Moving files on the same volume reclaims **zero** bytes.
 
@@ -18,6 +22,8 @@ Scanning and planning are read-only with respect to the project. After you appro
 | `BLOCKED` | A safety check failed, such as tracked content, links, hard links, nested Git, local data, or a filesystem boundary. |
 
 Git ignore status and familiar names never prove that a directory is disposable. See the [safety model](docs/SAFETY.md) and [technology support matrix](docs/DEPENDENCY_CLASSIFICATION.md).
+
+Python bytecode is handled file by file. Hibernator considers a `.pyc` only when it is directly inside a real `__pycache__` directory, its name parses as a standard Python cache filename, and the exact adjacent `.py` source is a regular file. Git-tracked or staged bytecode, hard links, links, missing or changed source evidence, malformed names, and unknown files remain protected. A mixed `__pycache__` directory is never selected as a whole: eligible `.pyc` files can be staged individually while `requirements.txt`, other text, and unknown entries stay in place.
 
 ## Requirements and installation
 
@@ -108,7 +114,9 @@ If you manually delete a staged run, the private recovery record remains. In Win
 
 ## Supported technologies
 
-Current narrow rules cover npm `node_modules`, copied-interpreter Python environments with verified `pyvenv.cfg` and wheel RECORD entries, Python bytecode, pytest caches, Next.js `.next/cache`, and Vite cache paths. npm shrinkwrap takes precedence; package metadata and npm's hidden install lock are cross-checked where available, but installed files are not authenticated against the registry archive. Python editable installs, external local dependencies, changed RECORD files and unrecorded package files are blocked. Unix venv layouts using symlinked interpreters are blocked by the no-link rule. Yarn and pnpm are partial and common link-based layouts are blocked. Java/Maven/Gradle, Rust/Cargo, Flutter/Dart, .NET, Go, and other layouts are unsupported and remain protected or for review.
+Current narrow rules cover npm `node_modules`, copied-interpreter Python environments with verified `pyvenv.cfg` and wheel RECORD entries, individually verified Python bytecode files, pytest caches, Next.js `.next/cache`, and Vite cache paths. npm shrinkwrap takes precedence; package metadata and npm's hidden install lock are cross-checked where available, but installed files are not authenticated against the registry archive. Python editable installs, external local dependencies, changed RECORD files and unrecorded package files are blocked. Unix venv layouts using symlinked interpreters are blocked by the no-link rule. Yarn and pnpm are partial and common link-based layouts are blocked. Java/Maven/Gradle, Rust/Cargo, Flutter/Dart, .NET, Go, and other layouts are unsupported and remain protected or for review.
+
+Plans created before the Python bytecode rule update use an older rule-pack version and are refused as stale. Create a fresh scan and plan; older plans are not silently reinterpreted.
 
 ## Use with coding agents
 
@@ -164,9 +172,9 @@ See the [Agent Skill installation guide](docs/AGENTS.md) for host-specific detai
 
 ## Testing and performance
 
-The test suite builds disposable synthetic Git projects. It does not stage or move personal projects. See the [end-to-end demo report](benchmarks/END_TO_END_DEMO.md). The final local publication check on Windows/Python 3.13.14 completed 145 tests: 132 passed and 13 were skipped; `compileall` and a fresh installed-wheel CLI/Skill smoke test passed. Skipped cases remain unverified; see [testing](docs/TESTING.md) for platform limits.
+Automated move/undo tests use disposable synthetic Git projects; they do not stage personal projects. On Windows/Python 3.13.14, the current local preview passed **160 unittest cases (147 passed, 13 skipped, 0 failed)** and **149 pytest cases (13 skipped, 45 subtests passed)**. The updated saved-plan through post-undo CLI regression also passed on Python 3.11.9 and 3.14.10. Compilation, a fresh isolated `0.3.0a1` wheel install, installed CLI/Skill smoke checks, module hash comparison, and Markdown links passed. Thirteen platform-specific skips remain unverified. This local branch has not run in GitHub Actions; the linked CI results validate earlier commits only. See [testing](docs/TESTING.md) for exact evidence and platform limits.
 
-A separate live Codex Skill session staged six candidates totaling 23,427,237 logical bytes in a synthetic project, verified them, and undid the transaction. Eleven tracked-file hashes and six protected local-file hashes matched; Git HEAD, index, staged diff, and status matched the baseline. The scan excluded review-folder contents, and the private recovery record provided a non-mutating restore preview. Staging reclaimed zero bytes and no files were automatically deleted. The [publication CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218) passed all 18 jobs: Windows, Ubuntu, and macOS 15 Intel across Python 3.10–3.14, plus three adversarial-fixture jobs. Apple silicon was not validated in that run; see [testing](docs/TESTING.md). Real-project acceptance remains pending; other agent hosts remain unverified. 1K, 10K, 50K and 100K scan measurements and limitations are recorded in [benchmarks/RESULTS.md](benchmarks/RESULTS.md). Run:
+On the earlier 0.2.0 baseline, a separate Codex Skill session staged and restored six candidates in a disposable project; that historical run does not verify this preview's host invocation. The owner has reported successful direct PowerShell approval, stage, verify, undo, and post-undo verification on a disposable synthetic project; that fixture was not touched during this follow-up. A fresh Codex CLI acceptance attempt for the current Skill could not start its Windows command runner. The installed user-level Skill matches the repository copy, but the default per-user CLI is still 0.2.0 and no `hibernator` command resolves on PATH. For preview testing, use the new isolated 0.3.0a1 executable explicitly; current Codex Desktop invocation remains unverified. The [prior CI run](https://github.com/YellankiKaushik/Hibernator-Skill/actions/runs/50134508218) passed all 18 jobs for its recorded commit; it does not validate this local preview branch. Apple silicon was not validated in that run; see [testing](docs/TESTING.md). Other agent hosts remain unverified. 1K, 10K, 50K and 100K scan measurements and limitations are recorded in [benchmarks/RESULTS.md](benchmarks/RESULTS.md). Run:
 
 ```text
 python -m unittest discover -v
