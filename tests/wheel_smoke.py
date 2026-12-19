@@ -8,6 +8,9 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from importlib.metadata import version as installed_version
+
+from hibernator import __version__
 
 from tests.helpers import node_fixture
 
@@ -29,12 +32,20 @@ def smoke(*, module_only: bool = False) -> None:
         assert result.returncode == expected, (args, result.returncode, result.stdout, result.stderr)
         return result.stdout
 
+    expected_version = installed_version("hibernator-skill")
+    assert __version__ == expected_version
+    assert run(installed, "--version").strip() == f"Hibernator {expected_version}"
+    assert run(module, "--version").strip() == f"Hibernator {expected_version}"
+
     fixture = node_fixture()
     try:
         root = str(fixture.root)
         fixture.write("package-lock.json", '{"lockfileVersion":3,"packages":{"node_modules/pkg":{"version":"1.0.0","resolved":"https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz"}}}')
         fixture.write(".env", "SYNTHETIC=private")
         fixture.write("uploads/local.db", "synthetic unique data")
+        fixture.write("src/main.py", "print('synthetic source')\n")
+        fixture.write("src/__pycache__/main.cpython-313.opt-1.pyc", b"synthetic wheel bytecode")
+        fixture.write("src/__pycache__/requirements.txt", "protected mixed cache note\n")
         reports = fixture.root.parent / "reports"
         reports.mkdir(mode=0o700)
         sentinel = fixture.root.parent / "outside-sentinel"
@@ -68,8 +79,17 @@ def smoke(*, module_only: bool = False) -> None:
         plan = str(fixture.root.parent / "plan.json")
         project_command(installed, "doctor")
         project_command(installed, "rules", "list")
-        project_command(installed, "scan", "--project", root, "--format", "json")
-        project_command(installed, "plan", "--project", root, "--output", plan)
+        scan = json.loads(project_command(installed, "scan", "--project", root, "--format", "json"))
+        scan_items = {item["path"]: item for item in scan["items"]}
+        pyc_path = "src/__pycache__/main.cpython-313.opt-1.pyc"
+        assert scan_items[pyc_path]["decision"] == "REGENERABLE"
+        assert scan_items[pyc_path]["item_type"] == "file"
+        assert scan_items["src/__pycache__/requirements.txt"]["decision"] == "KEEP"
+        assert scan_items["src/__pycache__"]["decision"] == "REVIEW"
+        plan_output = project_command(installed, "plan", "--project", root, "--output", plan, "--format", "json")
+        plan_candidates = json.loads(plan_output)["candidates"]
+        assert pyc_path in {item["path"] for item in plan_candidates}
+        assert all(item.get("path") != "src/__pycache__" for item in plan_candidates)
         project_command(installed, "stage", "--plan", plan, "--format", "json", expected=5)
         project_command(installed, "status", "--project", root)
         project_command(installed, "restore", "--project", root, "--dry-run")
